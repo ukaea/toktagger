@@ -163,6 +163,18 @@ class MultiProfile2DData(Data):
         )
 
 
+class MultiSignalData(Data):
+    values: dict[str, TimeSeriesData | Profile2DData | None]
+
+
+class RadialProfileData(Data):
+    profile_signal: str
+    time: list[float]
+    radius: list[list[float | None]]  # [time][channel]
+    values: list[list[float | None]]  # [time][channel]
+    time_series: dict[str, TimeSeriesData]
+
+
 class ImageData(Data):
     frame: int
     values: str | list[int]  # Base64-encoded string or raw encoded file bytes
@@ -204,7 +216,13 @@ class ImageParams(DataParams):
 
 
 DataResponseType = (
-    Data | ImageData | MultiVariateTimeSeriesData | Profile2DData | MultiProfile2DData
+    Data
+    | ImageData
+    | MultiVariateTimeSeriesData
+    | Profile2DData
+    | MultiProfile2DData
+    | MultiSignalData
+    | RadialProfileData
 )
 
 DataParamTypes = DataParams | ImageParams
