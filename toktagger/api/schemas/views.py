@@ -28,8 +28,6 @@ class Profile2DViewParams(ViewParams):
 
 class RadialProfileViewParams(ViewParams):
     name: Literal[ViewType.RADIAL_PROFILE] = ViewType.RADIAL_PROFILE
-    profile_signal: Optional[str] = None
-    radius_signal: Optional[str] = None
 
 
 ViewParamTypes = ViewParams | Profile2DViewParams | RadialProfileViewParams
