@@ -257,40 +257,25 @@ export const TimeSeriesProvider = ({
   // The sample's annotations are shared with other tools, so this view must replace
   // only its own and carry the rest through untouched. Without this, annotations it
   // cannot represent - shot labels, for example - are lost on every edit.
-  const mergeTimeSeriesAnnotations = (
-    previous: Annotation[],
-    updated: TimeSeriesAnnotation[],
-  ): Annotation[] => {
-    // TimeSeriesAnnotation carries none of project_id, sample_id, shot_id, timestamp,
-    // validated or uncertainty, so the conversion back has to invent them. Right for a
-    // shape drawn here, but for an annotation that already exists those invented values
-    // would be written over the stored ones - downgrading somebody else's validated
-    // work on any edit before a save, and making every untouched annotation look edited
-    // to othersHaveUnsavedEdits (see core.tsx), which diffs on the full object.
-    const stored = new Map(
-      previous
-        .filter((annotation) => annotation._id)
-        .map((annotation) => [annotation._id, annotation]),
-    );
-    return [
-      ...previous.filter((annotation) => !isTimeSeriesAnnotation(annotation)),
-      ...parseTimeSeriesAnnotations(updated).map((annotation) => {
-        const existing = annotation._id
-          ? stored.get(annotation._id)
-          : undefined;
-        if (!existing) return annotation;
-        return {
-          ...annotation,
-          project_id: existing.project_id,
-          sample_id: existing.sample_id,
-          shot_id: existing.shot_id,
-          timestamp: existing.timestamp,
-          validated: existing.validated,
-          uncertainty: existing.uncertainty,
-        };
-      }),
-    ];
-  };
+  // Annotations bound to another signal belong to other panels, so they are kept but not shown here.
+  const isShownHere = useCallback(
+    (annotation: { signal_name?: string | null }) =>
+      signalName === null ||
+      !annotation.signal_name ||
+      annotation.signal_name === signalName,
+    [signalName],
+  );
+
+  const mergeTimeSeriesAnnotations = useCallback(
+    (previous: Annotation[], updated: TimeSeriesAnnotation[]): Annotation[] => [
+      ...previous.filter(
+        (annotation) =>
+          !isTimeSeriesAnnotation(annotation) || !isShownHere(annotation),
+      ),
+      ...parseTimeSeriesAnnotations(updated),
+    ],
+    [isShownHere, parseTimeSeriesAnnotations],
+  );
 
   // Discards any in-progress annotation for the currently active tool and clears the
   // ongoing-action flag - used whenever a draw is abandoned rather than completed normally
@@ -356,8 +341,8 @@ export const TimeSeriesProvider = ({
 
   useEffect(() => {
     cancelOngoingActionRef.current(); // If the annotations are changed, any ongoing annotations must be cancelled
-    setAnnotations(parseRawAnnotations(rawAnnotations));
-  }, [parseRawAnnotations, rawAnnotations]);
+    setAnnotations(parseRawAnnotations(rawAnnotations).filter(isShownHere));
+  }, [isShownHere, parseRawAnnotations, rawAnnotations]);
 
   // Each request restarts the timer; a ref-held timeout would stop the compiler memoising the callers.
   const requestSync = () => {
