@@ -14,8 +14,9 @@ import {
 } from "@/app/utils";
 import { useEffect, useState } from "react";
 import { TimePoint } from "@/app/components/tools/timePoint";
-import { usePanelData } from "@/app/contexts/PanelDataContext";
-import { View } from "@adobe/react-spectrum";
+import { usePanelData, usePlotId } from "@/app/contexts/PanelDataContext";
+import { useViewportHeight } from "@/app/contexts/PanelHeightContext";
+import { Flex, View } from "@adobe/react-spectrum";
 import { AnnotationsTable } from "@/app/components/ui/annotationsTable";
 import { AnnotationToolbar } from "@/app/components/tools/annotationToolbar";
 import { useElementHeight } from "@/app/hooks/useElementHeight";
@@ -31,6 +32,8 @@ const MIN_PLOT_HEIGHT = 320;
 
 export const TimeSeriesView = () => {
   const { data } = usePanelData();
+  const viewportHeight = useViewportHeight();
+  const plotId = usePlotId("TimesSeriesView");
 
   const [plotData, setPlotData] = useState<Partial<Plotly.PlotData>[]>([]);
 
@@ -94,33 +97,33 @@ export const TimeSeriesView = () => {
     plotData.map((trace) => trace.name ?? ""),
   );
 
-  const plotLayout: Partial<Plotly.Layout> = applyGlobalStyle(
-    {
-      uirevision: "true",
-      //grid: { rows: 1, columns: 1, pattern: "independent" },
-      dragmode: "pan",
-      autosize: true,
-      height: plotHeight,
-      xaxis: {
-        minallowed: minTime,
-        maxallowed: maxTime,
-        range: [minTime, maxTime],
-        fixedrange: false,
-        autorange: false,
-        rangeslider: { visible: true, thickness: 0.1 },
-        title: {
-          text: "Time [s]",
-          font: {
-            family: "Courier New, monospace",
-            size: 12,
-            color: "#7f7f7f",
+    return applyGlobalStyle(
+      {
+        uirevision: "true",
+        //grid: { rows: 1, columns: 1, pattern: "independent" },
+        dragmode: "pan",
+        autosize: true,
+        height: viewportHeight * 0.9,
+        xaxis: {
+          minallowed: minTime,
+          maxallowed: maxTime,
+          range: [minTime, maxTime],
+          fixedrange: false,
+          autorange: false,
+          rangeslider: { visible: true, thickness: 0.1 },
+          title: {
+            text: "Time [s]",
+            font: {
+              family: "Courier New, monospace",
+              size: 12,
+              color: "#7f7f7f",
+            },
           },
         },
       },
-      ...yAxesLayout,
-    },
-    isDarkMode,
-  );
+      isDarkMode,
+    );
+  }, [plotData, isDarkMode, viewportHeight]);
 
   if (!viewData) {
     return null;
@@ -139,7 +142,7 @@ export const TimeSeriesView = () => {
               }}
             >
               <BaseTimeSeriesPlot
-                plotId="TimesSeriesView"
+                plotId={plotId}
                 plotConfig={{ data: plotData, layout: plotLayout }}
               >
                 <TimeRegion />

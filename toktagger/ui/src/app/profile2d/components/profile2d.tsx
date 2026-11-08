@@ -18,10 +18,10 @@ import { AnnotationToolbar } from "@/app/components/tools/annotationToolbar";
 import { AnnotationsTable } from "@/app/components/ui/annotationsTable";
 import "react-contexify/ReactContexify.css";
 import { useSample } from "@/app/contexts/SampleContext";
-import { useElementHeight } from "@/app/hooks/useElementHeight";
-import { usePanelData } from "@/app/contexts/PanelDataContext";
-import { useEffect, useState } from "react";
-import { View } from "@adobe/react-spectrum";
+import { usePanelData, usePlotId } from "@/app/contexts/PanelDataContext";
+import { useViewportHeight } from "@/app/contexts/PanelHeightContext";
+import { useEffect, useMemo, useState } from "react";
+import { Flex, View } from "@adobe/react-spectrum";
 
 // The subplot annotations with real y values should be restricted to.
 const HEATMAP_SUBPLOT = "xy2";
@@ -205,7 +205,7 @@ const buildPlotLayout = (
   applyGlobalStyle(
     {
       autosize: true,
-      height,
+      height: height * 0.9,
       xaxis: {
         title: { text: "" },
         domain: [0, 1],
@@ -277,25 +277,18 @@ export const Profile2dView = () => {
   const { ref: plotAreaRef, height: plotAreaHeight } =
     useElementHeight<HTMLDivElement>();
 
-  const plot =
-    viewData && plotProps
-      ? (logScale ? createLogScalePlot : createLinearScalePlot)(
-          viewData,
-          plotProps,
-          getColorMapInterpolator(plotProps.colorMap),
-        )
-      : null;
+  const viewportHeight = useViewportHeight();
+  const plotId = usePlotId("Profile2DView");
+  const plotData = useMemo<Partial<Plotly.PlotData>[]>(() => {
+    if (!viewData || !plot) return [];
+    return buildPlotData(viewData, plot.values, plotProps?.thresholdActive);
+  }, [viewData, plot, plotProps?.thresholdActive]);
 
-  const plotData: Partial<Plotly.PlotData>[] =
-    viewData && plot
-      ? buildPlotData(viewData, plot.values, plotProps?.thresholdActive)
-      : [];
-
-  const plotHeight = Math.max(plotAreaHeight, MIN_PLOT_HEIGHT);
-
-  const plotLayout = plot
-    ? buildPlotLayout(plot.colorAxis, isDarkMode, plotHeight)
-    : {};
+  const plotLayout = useMemo(
+    () =>
+      plot ? buildPlotLayout(plot.colorAxis, isDarkMode, viewportHeight) : {},
+    [plot, isDarkMode, viewportHeight],
+  );
 
   if (!viewData || !profileViewParams || !plot) {
     return null;
@@ -314,7 +307,7 @@ export const Profile2dView = () => {
               }}
             >
               <BaseTimeSeriesPlot
-                plotId="Profile2DView"
+                plotId={plotId}
                 ariaLabel="profile-2d"
                 plotConfig={{
                   data: plotData,
