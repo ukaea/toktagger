@@ -1,11 +1,29 @@
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 
+import yaml
 from pydantic import BaseModel, Field, computed_field, field_validator, model_validator
 
 from toktagger.api.core.data_loaders import LoaderRegistry
 from toktagger.api.schemas import ConfiguredModel
 from toktagger.api.schemas.layouts import DEFAULT_SOURCE, DataSource, Layout
+
+
+def parse_layout_yaml(data: Any) -> Any:
+    """Replace the sources and the layout with those in the `layout_yaml` text, if it is set."""
+    if not isinstance(data, dict) or not data.get("layout_yaml"):
+        return data
+    try:
+        config = yaml.safe_load(data["layout_yaml"])
+    except yaml.YAMLError as error:
+        raise ValueError(f"Invalid layout YAML: {error}") from error
+    if not isinstance(config, dict) or "layout" not in config:
+        raise ValueError("The layout YAML must have a 'layout' key.")
+    return {
+        **data,
+        "sources": config.get("sources", []),
+        "layout": config["layout"],
+    }
 
 
 class Task(str, Enum):
@@ -124,6 +142,16 @@ class ProjectIn(ConfiguredModel):
         description="The panels to show for each sample (required for multi-panel projects).",
     )
 
+    layout_yaml: str | None = Field(
+        None,
+        description="The sources and layout as YAML text. When set, it replaces the sources and the layout.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def parse_layout_yaml(cls, data: Any) -> Any:
+        return parse_layout_yaml(data)
+
     @computed_field
     @property
     def model_types(self) -> list[str]:
@@ -195,6 +223,14 @@ class ProjectUpdate(BaseModel):
     bounding_box_labels: list[str] | None = None
     polygon_labels: list[str] | None = None
     video_bounding_box_labels: list[str] | None = None
+    sources: list[DataSource] | None = None
+    layout: Layout | None = None
+    layout_yaml: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def parse_layout_yaml(cls, data: Any) -> Any:
+        return parse_layout_yaml(data)
 
 
 class ProjectMember(ConfiguredModel):
