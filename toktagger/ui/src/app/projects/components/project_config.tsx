@@ -316,11 +316,11 @@ export function ProjectConfigEditor({
         </ActionButton>
       )}
       {(close) => (
-        <Dialog>
+        <Dialog width={isMultiPanel ? "min(1280px, 92vw)" : undefined}>
           <Heading>{titleText}</Heading>
           <Divider />
           <Content>
-            <Form maxWidth="size-6000">
+            <Form>
               <TextField
                 label="Project Name"
                 isRequired
