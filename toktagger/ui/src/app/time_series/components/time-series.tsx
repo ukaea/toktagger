@@ -14,7 +14,7 @@ import {
 } from "@/app/utils";
 import { useEffect, useState } from "react";
 import { TimePoint } from "@/app/components/tools/timePoint";
-import { useSample } from "@/app/contexts/SampleContext";
+import { usePanelData } from "@/app/contexts/PanelDataContext";
 import { View } from "@adobe/react-spectrum";
 import { AnnotationsTable } from "@/app/components/ui/annotationsTable";
 import { AnnotationToolbar } from "@/app/components/tools/annotationToolbar";
@@ -30,7 +30,7 @@ const RANGESLIDER_FRACTION = 0.1;
 const MIN_PLOT_HEIGHT = 320;
 
 export const TimeSeriesView = () => {
-  const { data } = useSample();
+  const { data } = usePanelData();
 
   const [plotData, setPlotData] = useState<Partial<Plotly.PlotData>[]>([]);
 

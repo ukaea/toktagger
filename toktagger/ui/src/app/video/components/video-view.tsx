@@ -22,7 +22,7 @@ import { FrameAnnotatorHost } from "@/app/video/components/frame-annotator-host"
 import { VideoAnnotationToolbar } from "@/app/video/components/video-annotation-toolbar";
 import { FrameJumpField } from "@/app/video/components/ui_elements";
 import { VideoAnnotationsTable } from "@/app/video/components/video-annotations-table";
-import { useSample } from "@/app/contexts/SampleContext";
+import { usePanelData } from "@/app/contexts/PanelDataContext";
 import { VideoNavAdapterBridge } from "@/app/video/components/video-nav-adapter";
 import {
   VideoUiStateProvider,
@@ -105,7 +105,7 @@ function VideoFrameAnnotator(props: {
   goToRelativeFrame: (delta: number, fallbackFrame: number) => number | null;
 }) {
   const session = useVideoSession();
-  const { videoFrameBounds, isLoading } = useSample();
+  const { videoFrameBounds, isLoading } = usePanelData();
   const isFramePending = isLoading && props.desiredFrame !== session.frame;
 
   const prevDisabled =
@@ -207,7 +207,7 @@ export function VideoProviders({ children }: { children: React.ReactNode }) {
 
 function VideoProvidersInner({ children }: { children: React.ReactNode }) {
   const { project_id, sample_id } = useParams();
-  const { data } = useSample();
+  const { data } = usePanelData();
   const { videoPropagate, setVideoPropagate } = useVideoUiState();
 
   if (!project_id || !sample_id || !data) {
@@ -232,7 +232,7 @@ function VideoProvidersInner({ children }: { children: React.ReactNode }) {
 
 /** The video view's layout. Must be rendered inside VideoProviders. */
 export function VideoView() {
-  const { data, dataParams, setDataParams } = useSample();
+  const { data, dataParams, setDataParams } = usePanelData();
   // The requested frame, updated straight away so quick repeated clicks step on from it
   const desiredFrameRef = React.useRef<number | null>(null);
 

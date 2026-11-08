@@ -20,6 +20,7 @@ import {
 
 import type { Annotation, VideoFrameLabel, VideoPointInput } from "@/types";
 import { useSample } from "@/app/contexts/SampleContext";
+import { usePanelData } from "@/app/contexts/PanelDataContext";
 import { useVideoUiState } from "@/app/contexts/VideoContext";
 import { VideoFrameLabelSchema, VideoShapeSchema } from "@/types";
 import type {
@@ -445,13 +446,11 @@ export function VideoSessionProvider(props: {
 }) {
   const { projectId, sampleId, propagate, setPropagate, children } = props;
   const {
-    data,
-    dataParams,
     annotations,
-    isLoading,
     setAnnotations: setSampleAnnotations,
     canAnnotate,
   } = useSample();
+  const { data, dataParams, isLoading } = usePanelData();
   const {
     videoEditMode,
     setVideoEditMode,
