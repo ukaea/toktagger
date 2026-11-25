@@ -1,4 +1,4 @@
-import { Project, TaskType } from "@/types";
+import { Project, ProjectUpdate, TaskType } from "@/types";
 import {
   Button,
   ActionButton,
@@ -243,11 +243,9 @@ export function ProjectConfigEditor({
       const projectUpdate: ProjectUpdate = {
         name: projectName,
         query_strategy: queryStrategy,
-        data_loader: layoutConfig?.sources[0].data_loader ?? dataLoader,
         sources: layoutConfig?.sources ?? _project?.sources ?? [],
         layout: layoutConfig?.layout ?? null,
         layout_yaml: layoutConfig ? layoutYaml : null,
-        timestamp: new Date().toISOString(),
         time_min: timeMin,
         time_max: timeMax,
         min_time_step: minTimeStep,
@@ -261,7 +259,7 @@ export function ProjectConfigEditor({
       const newProject: Partial<Project> = {
         ...projectUpdate,
         task: task as TaskType,
-        data_loader: dataLoader,
+        data_loader: layoutConfig?.sources[0].data_loader ?? dataLoader,
         timestamp: new Date().toISOString(),
       };
 

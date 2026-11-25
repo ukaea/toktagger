@@ -127,7 +127,9 @@ export const BaseTimeSeriesPlot = ({
 
   const publishTimeWindow = useLinkedTimeAxis(plotId, plotReady, linkTime);
   const publishTimeWindowRef = useRef(publishTimeWindow);
-  publishTimeWindowRef.current = publishTimeWindow;
+  useEffect(() => {
+    publishTimeWindowRef.current = publishTimeWindow;
+  });
 
   useEffect(() => {
     const plot = document.getElementById(plotId) as PlotlyHTMLElement;
