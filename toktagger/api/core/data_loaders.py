@@ -895,5 +895,4 @@ def _get_defuse_signals(
     return _combine_signals(
         results,
         f"Could not load any signals from DEFUSE file '{file_path}'. Check the signal names.",
-        f"Mixed data types found in DEFUSE file '{file_path}'.",
     )
