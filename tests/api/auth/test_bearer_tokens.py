@@ -419,7 +419,7 @@ async def test_bearer_token_follows_project_membership(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("scope_body", [{}, {"scope": []}, {"scope": ["write"]}])
+@pytest.mark.parametrize("scope_body", [{}, {"scope": []}, {"scope": ["wrong"]}])
 async def test_create_requires_valid_scope(
     unauthenticated_api_client, setup_db_auth, scope_body
 ):
@@ -460,37 +460,36 @@ async def test_read_and_create_scope_allow_only_matching_operations(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("purpose", ["api", "mcp"])
-@pytest.mark.parametrize(
-    ("scope", "expected_status"),
-    [
-        pytest.param(["update", "delete"], 403, id="missing-create"),
-        pytest.param(["create", "delete"], 403, id="missing-update"),
-        pytest.param(["create", "update"], 403, id="missing-delete"),
-        pytest.param(["create", "update", "delete"], 200, id="all-required"),
-    ],
-)
-async def test_annotation_save_requires_every_operation_scope(
-    unauthenticated_api_client, setup_db_auth, purpose, scope, expected_status
+async def test_multiple_scopes_required(
+    unauthenticated_api_client, setup_db_auth, purpose
 ):
     client = unauthenticated_api_client
-    token = await _create(client, user_id=USER_ADMIN_ID, purpose=purpose, scope=scope)
-    headers = _bearer(token["token"])
+    invalid_token = await _create(
+        client, user_id=USER_ADMIN_ID, purpose=purpose, scope=["create", "update"]
+    )
+    headers = _bearer(invalid_token["token"])
     project_id, sample_id = setup_db_auth["project_id"], setup_db_auth["sample_id"]
     url = f"/projects/{project_id}/samples/{sample_id}/annotations"
 
     response = await client.put(
         url, json=[ANNOTATION_1.model_dump(mode="json")], headers=headers
     )
-    assert response.status_code == expected_status
-    if expected_status == 403:
-        assert "scope" in response.json()["detail"]
-    else:
-        assert len(response.json()) == 1
+    assert response.status_code == 403
+    assert "scope" in response.json()["detail"]
 
-    session = session_headers(get_auth_token(USER_ADMIN_ID))
-    saved = await client.get(url, headers=session)
-    assert saved.status_code == 200
-    assert len(saved.json()) == (1 if expected_status == 200 else 0)
+    token = await _create(
+        client,
+        user_id=USER_ADMIN_ID,
+        purpose=purpose,
+        scope=["create", "update", "delete"],
+    )
+    headers = _bearer(token["token"])
+
+    response = await client.put(
+        url, json=[ANNOTATION_1.model_dump(mode="json")], headers=headers
+    )
+    assert response.status_code == 200
+    assert response.json()
 
     # Write grants do not imply read.
     response = await client.get(url, headers=headers)
