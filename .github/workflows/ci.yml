@@ -130,13 +130,17 @@ jobs:
         timeout-minutes: 20
         run: uv run --group dev python -m playwright install --with-deps chromium
 
-      - name: Run unit tests
+      - name: Run API unit tests
         timeout-minutes: 15
         run: uv run --group dev pytest tests/api
 
       - name: Run end to end tests
         timeout-minutes: 15
         run: uv run --group dev pytest tests/end_to_end
+
+      - name: Run Client tests
+        timeout-minutes: 5
+        run: uv run --group dev pytest tests/client
 
   test_models_enabled:
     name: Pytest (Models Enabled)
@@ -162,7 +166,7 @@ jobs:
         timeout-minutes: 20
         run: uv run --all-extras python -m playwright install --with-deps chromium
 
-      - name: Run unit tests
+      - name: Run API unit tests
         timeout-minutes: 15
         run: uv run --all-extras pytest tests/api
 
