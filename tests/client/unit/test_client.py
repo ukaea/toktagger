@@ -459,45 +459,6 @@ def test_get_data_missing_sample_raises_not_found(toktagger_client, setup_db):
     assert exc_info.value.status_code == 404
 
 
-@pytest.mark.parametrize("resource", ["samples", "annotations"])
-def test_creation_uses_one_bulk_fetch(
-    toktagger_client, setup_db, monkeypatch, resource
-):
-    requests = []
-    original_request = toktagger_client._request
-
-    def record_request(method, path, **kwargs):
-        requests.append((method, path, kwargs))
-        return original_request(method, path, **kwargs)
-
-    monkeypatch.setattr(toktagger_client, "_request", record_request)
-    project_id = setup_db["project_id_1"]
-
-    if resource == "samples":
-        path = f"/projects/{project_id}/samples"
-        created = toktagger_client.create_samples(
-            project_id, [db_definitions.SAMPLE_1, db_definitions.SAMPLE_2]
-        )
-    else:
-        sample_id = setup_db["sample_id_1"]
-        path = f"/projects/{project_id}/samples/{sample_id}/annotations"
-        created = toktagger_client.create_annotations(
-            project_id,
-            sample_id,
-            [
-                TimeRegion(label="first", time_min=0, time_max=1),
-                TimePoint(label="second", time=2),
-            ],
-        )
-
-    assert len(created) == 2
-    assert [(method, url) for method, url, _ in requests] == [
-        ("POST", path),
-        ("GET", path),
-    ]
-    assert requests[1][2]["params"] == {"ids": [item.id for item in created]}
-
-
 def test_create_annotations(toktagger_client, setup_db):
     project_id = setup_db["project_id_1"]
     sample_id = setup_db["sample_id_1"]

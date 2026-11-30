@@ -332,6 +332,7 @@ async def update_samples(
     for sample_batch_item in sample_batch:
         await utils.update_sample(
             db_client=db_client,
+            project_id=project_id,
             sample_id=sample_batch_item.id,
             updates=sample_batch_item.updates,
         )

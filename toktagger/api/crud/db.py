@@ -96,16 +96,16 @@ class MongoDBClient:
         collection: CollectionName,
         model: T,
         object_id: ObjectId | str,
+        filters: dict | None = None,
     ):
+        filters = {**(filters or {}), "_id": object_id}
         updates = model.model_dump(mode="python", exclude_unset=True, exclude_none=True)
         if not updates:
-            matched = int(await self.db[collection].count_documents({"_id": object_id}))
+            matched = int(await self.db[collection].count_documents(filters))
             return UpdateResult({"n": matched, "nModified": 0}, acknowledged=True)
 
         # Only the given fields are written, so concurrent updates to other fields survive.
-        return await self.db[collection].update_one(
-            {"_id": object_id}, {"$set": updates}
-        )
+        return await self.db[collection].update_one(filters, {"$set": updates})
 
     async def get_document_by_id(
         self,

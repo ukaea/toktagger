@@ -145,7 +145,31 @@ class Project(ProjectSchema):
         return self._client
 
     def update(self, updates: ProjectUpdate) -> Project:
-        """Return an updated project without changing this local instance."""
+        """Update this project without changing this local instance.
+
+        Parameters
+        ----------
+        updates : ProjectUpdate
+            Project fields to change. Omitted fields and None values are
+            left unchanged.
+
+        Returns
+        -------
+        Project
+            The freshly fetched project, bound to the same client.
+
+        Raises
+        ------
+        TokTaggerClientError
+            If this Project has no client attached, or the server cannot be
+            reached.
+        TokTaggerAPIError
+            If the API returns a non-2xx response.
+
+        Notes
+        -----
+        A follow-up fetch returns the stored project. If that fetch fails,
+        the update may already have been saved."""
         return self._require_client().update_project(self.id, updates)
 
     def list_samples(
@@ -194,7 +218,34 @@ class Project(ProjectSchema):
         )
 
     def create_samples(self, samples: list[SampleIn]) -> list[Sample]:
-        """Create samples in this project and return them bound to the client."""
+        """Create samples in this project and return them bound to the client.
+
+        Parameters
+        ----------
+        samples : list[SampleIn]
+            Samples to create, including their shot IDs, data sources and
+            optional initial annotations.
+
+        Returns
+        -------
+        list[Sample]
+            Freshly fetched samples bound to the same client, in input order,
+            or an empty list if no samples were supplied.
+
+        Raises
+        ------
+        TokTaggerClientError
+            If this Project has no client attached, or the server cannot be
+            reached.
+        NotFoundError
+            If the follow-up fetch does not return all created samples.
+        TokTaggerAPIError
+            If the API returns a non-2xx response.
+
+        Notes
+        -----
+        Creation is followed by a fetch of the new samples. If that fetch
+        fails, the samples may already have been saved."""
         return self._require_client().create_samples(self.id, samples)
 
     def get_sample(self, sample_id: str) -> Sample:
@@ -341,7 +392,33 @@ class Sample(SampleSchema):
         return self._client
 
     def update(self, updates: SampleUpdate) -> Sample:
-        """Return an updated sample without changing this local instance."""
+        """Update this sample without changing this local instance.
+
+        Parameters
+        ----------
+        updates : SampleUpdate
+            Sample fields to change. Omitted fields and None values are
+            left unchanged.
+
+        Returns
+        -------
+        Sample
+            The freshly fetched sample, bound to the same client.
+
+        Raises
+        ------
+        TokTaggerClientError
+            If this Sample has no client attached, or the server cannot be
+            reached.
+        NotFoundError
+            If this sample no longer exists in its project.
+        TokTaggerAPIError
+            If the API returns another non-2xx response.
+
+        Notes
+        -----
+        A follow-up fetch returns the stored sample. If that fetch fails,
+        the update may already have been saved."""
         return self._require_client().update_sample(self.project_id, self.id, updates)
 
     def create_annotations(

@@ -481,7 +481,10 @@ async def create_annotations(
         )
         if any(annotation.validated for annotation in annotations):
             await utils.update_sample(
-                db_client, sample_id, SampleUpdate(validated_annotations=True)
+                db_client,
+                project_id,
+                sample_id,
+                SampleUpdate(validated_annotations=True),
             )
     return annotation_ids
 
@@ -633,6 +636,7 @@ async def update_annotations(
     if validated or any(annotation.validated for annotation in annotations):
         await utils.update_sample(
             db_client=db_client,
+            project_id=project_id,
             sample_id=sample_id,
             updates=SampleUpdate(validated_annotations=True),
         )
@@ -856,7 +860,10 @@ async def update_annotation(
             )
         if annotation.validated:
             await utils.update_sample(
-                db_client, sample_id, SampleUpdate(validated_annotations=True)
+                db_client,
+                project_id,
+                sample_id,
+                SampleUpdate(validated_annotations=True),
             )
 
 

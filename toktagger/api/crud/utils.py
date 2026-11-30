@@ -122,13 +122,17 @@ async def get_samples(
 
 
 async def update_sample(
-    db_client: MongoDBClient, sample_id: str, updates: SampleUpdate
+    db_client: MongoDBClient, project_id: str, sample_id: str, updates: SampleUpdate
 ):
     sample_obj_id = convert_to_objectid(sample_id, "samples")
+    filters = {
+        "_id": sample_obj_id,
+        "project_id": convert_to_objectid(project_id, "projects"),
+    }
 
-    # Check sample already exists
-    if not await db_client.get_document_by_id(
-        collection="samples", object_id=sample_obj_id
+    # Check sample belongs to the requested project
+    if not await db_client.get_filtered_documents(
+        collection="samples", filters=filters
     ):
         raise HTTPException(
             status_code=404, detail="Tried to update a sample which does not exist!"
@@ -136,7 +140,7 @@ async def update_sample(
 
     # Update sample
     result = await db_client.update(
-        collection="samples", model=updates, object_id=sample_obj_id
+        collection="samples", model=updates, object_id=sample_obj_id, filters=filters
     )
 
     if result.matched_count != 1:
@@ -728,12 +732,18 @@ async def import_annotations(
         # If all annotations are validated, mark sample as validated
         if all(ann.validated for ann in sample_annotations):
             await update_sample(
-                db_client, sample_id, SampleUpdate(validated_annotations=True)
+                db_client,
+                project_id,
+                sample_id,
+                SampleUpdate(validated_annotations=True),
             )
         # Else mark as unvalidated (if there are any annotations)
         elif sample_annotations:
             await update_sample(
-                db_client, sample_id, SampleUpdate(validated_annotations=False)
+                db_client,
+                project_id,
+                sample_id,
+                SampleUpdate(validated_annotations=False),
             )
 
 
@@ -759,7 +769,7 @@ async def store_predictions(
         annotation.validated = False
     for sample in samples:
         await update_sample(
-            db_client, sample.id, SampleUpdate(validated_annotations=False)
+            db_client, project_id, sample.id, SampleUpdate(validated_annotations=False)
         )
     await import_annotations(db_client, project_id, predictions)
 

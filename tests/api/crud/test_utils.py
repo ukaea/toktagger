@@ -181,7 +181,10 @@ async def test_update_sample(db_client, setup_db):
     # Update sample to set validated_annotations to True
     updates = SampleUpdate(validated_annotations=True)
     await utils.update_sample(
-        db_client, sample_id=setup_db["sample_id_1"], updates=updates
+        db_client,
+        project_id=setup_db["project_id_1"],
+        sample_id=setup_db["sample_id_1"],
+        updates=updates,
     )
 
     # Check sample is updated

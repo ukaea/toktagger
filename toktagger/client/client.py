@@ -275,14 +275,62 @@ class TokTaggerClient:
         return exact_matches[0]
 
     def create_project(self, project: ProjectIn) -> Project:
-        """Create a project and return it bound to this client."""
+        """Create a project and return it bound to this client.
+
+        Parameters
+        ----------
+        project : ProjectIn
+            The project's name, task, data loader and annotation configuration.
+
+        Returns
+        -------
+        Project
+            The freshly fetched project, bound to this client.
+
+        Raises
+        ------
+        TokTaggerClientError
+            If the server cannot be reached.
+        TokTaggerAPIError
+            If the API returns a non-2xx response.
+
+        Notes
+        -----
+        Creation is followed by get_project(). If that fetch fails, the
+        project may already have been saved."""
         body = project.model_dump(mode="json", include=set(ProjectIn.model_fields))
         data = self._request("POST", "/projects", json=body).json()
         # Creation returns only an ID; fetch the server's stored configuration.
         return self.get_project(data["_id"])
 
     def update_project(self, project_id: str, updates: ProjectUpdate) -> Project:
-        """Apply partial updates and return a freshly fetched, client-bound project."""
+        """Apply partial updates and return a freshly fetched, client-bound project.
+
+        Parameters
+        ----------
+        project_id : str
+            The ID of the project to update.
+        updates : ProjectUpdate
+            Project fields to change. Omitted fields and None values are
+            left unchanged.
+
+        Returns
+        -------
+        Project
+            The freshly fetched project, bound to this client.
+
+        Raises
+        ------
+        TokTaggerClientError
+            If the server cannot be reached.
+        TokTaggerAPIError
+            If the API returns a non-2xx response (e.g. 404 if the project
+            does not exist, or 403 for insufficient permissions).
+
+        Notes
+        -----
+        The update is followed by get_project(). If that fetch fails, the
+        update may already have been saved."""
         body = updates.model_dump(mode="json", exclude_unset=True)
         self._request("PUT", f"/projects/{project_id}", json=body)
         return self.get_project(project_id)
@@ -341,7 +389,36 @@ class TokTaggerClient:
         return [self._bootstrap_sample(sample) for sample in data]
 
     def create_samples(self, project_id: str, samples: list[SampleIn]) -> list[Sample]:
-        """Create samples and return them bound to this client in input order."""
+        """Create samples and return them bound to this client in input order.
+
+        Parameters
+        ----------
+        project_id : str
+            The ID of the project to add samples to.
+        samples : list[SampleIn]
+            Samples to create, including their shot IDs, data sources and
+            optional initial annotations.
+
+        Returns
+        -------
+        list[Sample]
+            Freshly fetched, client-bound samples in input order, or an empty
+            list if no samples were supplied.
+
+        Raises
+        ------
+        TokTaggerClientError
+            If the server cannot be reached.
+        NotFoundError
+            If the follow-up fetch does not return all created samples.
+        TokTaggerAPIError
+            If the API returns a non-2xx response (e.g. 404 if the project
+            does not exist, or 403 for insufficient permissions).
+
+        Notes
+        -----
+        Creation is followed by a fetch of the new samples. If that fetch
+        fails, the samples may already have been saved."""
         body = [
             sample.model_dump(mode="json", include=set(SampleIn.model_fields))
             for sample in samples
@@ -354,17 +431,52 @@ class TokTaggerClient:
         data = self._request(
             "GET",
             f"/projects/{project_id}/samples",
-            params={"ids": sample_ids, "count": len(sample_ids)},
+            params={
+                "ids": sample_ids,
+                "count": len(sample_ids),
+                "sort_by": "_id",
+                "sort_direction": "ascending",
+            },
         ).json()
         samples = [self._bootstrap_sample(sample) for sample in data]
         if len(samples) != len(sample_ids):
-            return NotFoundError("Some samples were not created correctly!")
+            raise NotFoundError(None, "Some samples were not created correctly!")
         return samples
 
     def update_sample(
         self, project_id: str, sample_id: str, updates: SampleUpdate
     ) -> Sample:
-        """Apply partial updates and return a freshly fetched, client-bound sample."""
+        """Apply partial updates and return a freshly fetched, client-bound sample.
+
+        Parameters
+        ----------
+        project_id : str
+            The ID of the project containing the sample.
+        sample_id : str
+            The ID of the sample to update.
+        updates : SampleUpdate
+            Sample fields to change. Omitted fields and None values are
+            left unchanged.
+
+        Returns
+        -------
+        Sample
+            The freshly fetched sample, bound to this client.
+
+        Raises
+        ------
+        TokTaggerClientError
+            If the server cannot be reached.
+        NotFoundError
+            If no sample with this ID exists in the project.
+        TokTaggerAPIError
+            If the API returns another non-2xx response (e.g. 403 for
+            insufficient permissions).
+
+        Notes
+        -----
+        The update is followed by get_sample(). If that fetch fails, the
+        update may already have been saved."""
         # The bulk endpoint does not check that the sample belongs to this project.
         self.get_sample(project_id, sample_id)
         body = SampleUpdateBatchItem(id=sample_id, updates=updates).model_dump(
@@ -570,11 +682,18 @@ class TokTaggerClient:
         if not annotation_ids:
             return []
         data = self._request(
-            "GET", path, params={"ids": annotation_ids, "count": len(annotation_ids)}
+            "GET",
+            path,
+            params={
+                "ids": annotation_ids,
+                "count": len(annotation_ids),
+                "sort_by": "_id",
+                "sort_direction": "ascending",
+            },
         ).json()
         annotations = [self._bootstrap_annotation(annotation) for annotation in data]
         if len(annotations) != len(annotation_ids):
-            return NotFoundError("Some annotations were not created correctly!")
+            raise NotFoundError(None, "Some annotations were not created correctly!")
         return annotations
 
     def get_annotation(
@@ -662,7 +781,7 @@ class TokTaggerClient:
         The update is followed by get_annotation(). If that fetch fails,
         the update may already have been saved.
         """
-        body = annotation.model_dump(mode="json", exclude_unset=True)
+        body = annotation.model_dump(mode="json", by_alias=True, exclude_unset=True)
         self._request(
             "PUT",
             f"/projects/{project_id}/samples/{sample_id}/annotations/{annotation_id}",
