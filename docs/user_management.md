@@ -188,7 +188,7 @@ Use a personal API token for scripts. To create a token:
 4. Click **Create token**.
 5. Copy the token. TokTagger shows the token one time only.
 
-A personal token can only call operations that both your account and the token's scopes allow. Available scopes are `read`, `create`, `update`, and `delete`. Check the operation tags in the API docs. A token must grant all scopes tagged on the endpoint, even if the request only exercises some of them. Scopes do not imply one another: a script that writes and then reads needs both grants. The Profile page lists each token's scopes. Reissue any tokens created before scopes were introduced; those tokens no longer work.
+A personal token can only call operations that both your account and the token's scopes allow. Available scopes are `read`, `create`, `update`, and `delete`. 
 
 Keep the token secret. If a person gets your token, revoke it immediately: click the **Revoke** button next to the token.
 
