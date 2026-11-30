@@ -15,6 +15,7 @@ from toktagger.api.schemas.auth import (
     BearerTokenCreate,
     BearerTokenCreated,
     BearerTokenOut,
+    Operation,
 )
 from toktagger.api.schemas.users import UserOut, UserUpdate
 from toktagger.api.schemas.projects import ProjectMemberOut
@@ -25,7 +26,10 @@ router = APIRouter(
 
 
 @router.get(
-    "", response_model=list[UserOut], operation_id="list_users", tags=["MCP", "read"]
+    "",
+    response_model=list[UserOut],
+    operation_id="list_users",
+    tags=["MCP", Operation.READ],
 )
 async def list_users(
     request: Request,
@@ -66,7 +70,7 @@ async def list_users(
     "/me/memberships",
     response_model=list[ProjectMemberOut],
     operation_id="list_my_memberships",
-    tags=["MCP", "read"],
+    tags=["MCP", Operation.READ],
 )
 async def list_my_memberships(
     request: Request,
@@ -109,7 +113,7 @@ async def list_my_memberships(
     )
 
 
-@router.get("/me/tokens", response_model=list[BearerTokenOut], tags=["read"])
+@router.get("/me/tokens", response_model=list[BearerTokenOut], tags=[Operation.READ])
 async def list_my_bearer_tokens(
     request: Request,
     purpose: Literal["api", "mcp"] | None = None,
@@ -145,7 +149,10 @@ async def list_my_bearer_tokens(
 
 
 @router.post(
-    "/me/tokens", response_model=BearerTokenCreated, status_code=201, tags=["create"]
+    "/me/tokens",
+    response_model=BearerTokenCreated,
+    status_code=201,
+    tags=[Operation.CREATE],
 )
 async def create_my_bearer_token(
     request: Request,
@@ -186,7 +193,7 @@ async def create_my_bearer_token(
     )
 
 
-@router.delete("/me/tokens/{token_id}", status_code=204, tags=["delete"])
+@router.delete("/me/tokens/{token_id}", status_code=204, tags=[Operation.DELETE])
 async def revoke_my_bearer_token(
     request: Request,
     token_id: str = Path(description="The ID of the bearer token to revoke."),
@@ -223,7 +230,10 @@ async def revoke_my_bearer_token(
 
 
 @router.get(
-    "/{user_id}", response_model=UserOut, operation_id="get_user", tags=["MCP", "read"]
+    "/{user_id}",
+    response_model=UserOut,
+    operation_id="get_user",
+    tags=["MCP", Operation.READ],
 )
 async def get_user(
     request: Request,
@@ -271,7 +281,7 @@ async def get_user(
     return user
 
 
-@router.put("/{user_id}", tags=["update"])
+@router.put("/{user_id}", tags=[Operation.UPDATE])
 async def update_user(
     request: Request,
     body: UserUpdate,
@@ -331,7 +341,7 @@ async def update_user(
     await sessions.end_user_sessions(db_client, target.id)
 
 
-@router.delete("/{user_id}", tags=["delete"])
+@router.delete("/{user_id}", tags=[Operation.DELETE])
 async def delete_user(
     request: Request,
     user_id: str = Path(description="The ID of the user to delete."),

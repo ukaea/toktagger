@@ -7,6 +7,7 @@ from toktagger.api.auth.dependencies import (
 from toktagger.api.core.views import DATA_VIEWS
 from toktagger.api.core.data_loaders import LoaderRegistry
 from toktagger.api.crud import utils
+from toktagger.api.schemas.auth import Operation
 from toktagger.api.schemas.data import (
     DataResponseType,
     DataParams,
@@ -61,7 +62,7 @@ async def _get_data(
     return data
 
 
-@router.post("", response_model=DataResponseType, tags=["read"])
+@router.post("", response_model=DataResponseType, tags=[Operation.READ])
 async def get_data(
     request: Request,
     project_id: str,
@@ -105,7 +106,7 @@ async def get_data(
 @router.post(
     "/summary",
     operation_id="get_sample_data_summary",
-    tags=["MCP", "read"],
+    tags=["MCP", Operation.READ],
     response_model=DataSummaryTypes,
 )
 async def get_sample_data_summary(

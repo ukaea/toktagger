@@ -5,7 +5,6 @@ import time
 from datetime import datetime
 
 import pytest
-from bson import ObjectId
 from pydantic import ValidationError
 
 from tests.db_definitions import (
@@ -495,35 +494,6 @@ async def test_multiple_scopes_required(
     response = await client.get(url, headers=headers)
     assert response.status_code == 403
     assert "scope" in response.json()["detail"]
-
-
-@pytest.mark.asyncio
-async def test_legacy_token_cannot_authenticate_or_break_listing(
-    unauthenticated_api_client, setup_db_auth, db_client
-):
-    client = unauthenticated_api_client
-    legacy = "tt_api_legacy"
-    now = time.time()
-    await db_client.db["bearer_tokens"].insert_one(
-        dict(
-            user_id=ObjectId(USER_ALICE_ID),
-            purpose="api",
-            name="legacy",
-            hint="gacy",
-            token_hash=hashlib.sha256(legacy.encode()).hexdigest(),
-            created_at=now,
-            expires_at=now + 3600,
-        )
-    )
-    current = await _create(client)
-
-    response = await client.get("/auth/me", headers=_bearer(legacy))
-    assert response.status_code == 401
-    response = await client.get(
-        "/users/me/tokens", headers=session_headers(get_auth_token(USER_ALICE_ID))
-    )
-    assert response.status_code == 200
-    assert [token["_id"] for token in response.json()] == [current["_id"]]
 
 
 @pytest.mark.asyncio

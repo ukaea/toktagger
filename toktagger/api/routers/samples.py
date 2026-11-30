@@ -13,6 +13,7 @@ from toktagger.api.core.query_strategy import QUERY_STRATEGIES
 from toktagger.api.crud import utils
 from toktagger.api.crud.db import MongoDBClient
 from toktagger.api.schemas import convert_to_objectid
+from toktagger.api.schemas.auth import Operation
 from toktagger.api.schemas.annotations import (
     RESERVED_CREATED_BY_PREFIXES,
     Annotation,
@@ -38,7 +39,7 @@ router = APIRouter(
 @router.get(
     "",
     operation_id="get_samples",
-    tags=["MCP", "read"],
+    tags=["MCP", Operation.READ],
     response_model=list[SampleWithAnnotationCount],
     responses={
         200: {"description": "Samples have been retrieved successfully."},
@@ -128,7 +129,7 @@ async def get_samples(
 @router.post(
     "",
     operation_id="add_samples",
-    tags=["MCP", "create"],
+    tags=["MCP", Operation.CREATE],
     responses={
         200: {
             "description": "Samples have been added successfully, and a list of their IDs has been returned."
@@ -276,7 +277,7 @@ async def add_samples(
 @router.put(
     "",
     operation_id="update_samples",
-    tags=["MCP", "update"],
+    tags=["MCP", Operation.UPDATE],
     responses={
         200: {"description": "Samples have been updated successfully."},
         404: {"description": "Project or Sample(s) not found with that ID."},
@@ -333,7 +334,7 @@ async def update_samples(
 @router.post(
     "/next",
     operation_id="get_next_sample",
-    tags=["MCP", "read"],
+    tags=["MCP", Operation.READ],
     response_model=Sample,
     responses={
         200: {
@@ -430,7 +431,9 @@ async def get_next_sample(
     return sample
 
 
-@router.get("/summary", operation_id="get_samples_summary", tags=["MCP", "read"])
+@router.get(
+    "/summary", operation_id="get_samples_summary", tags=["MCP", Operation.READ]
+)
 async def get_sample_summary(
     request: Request,
     project_id: str = Path(
@@ -483,7 +486,7 @@ async def get_sample_summary(
         200: {"description": "Samples has been returned successfully."},
         404: {"description": "Either Project or Sample not found with specified ID."},
     },
-    tags=["read"],
+    tags=[Operation.READ],
 )
 async def get_sample(
     request: Request,
@@ -534,7 +537,7 @@ async def get_sample(
             "description": "Sample not found with specified ID within selected project."
         },
     },
-    tags=["delete"],
+    tags=[Operation.DELETE],
 )
 async def remove_sample(
     request: Request,
@@ -584,7 +587,7 @@ async def remove_sample(
     )
 
 
-@router.delete("", operation_id="remove_all_samples", tags=["delete"])
+@router.delete("", operation_id="remove_all_samples", tags=[Operation.DELETE])
 async def remove_all_samples(
     request: Request,
     project_id: str = Path(

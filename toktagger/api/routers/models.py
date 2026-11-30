@@ -20,6 +20,7 @@ from toktagger.api.auth.dependencies import (
 from toktagger.api.crud import utils
 from toktagger.api.crud.db import MongoDBClient
 from toktagger.api.models import check_models_enabled, models_dependencies_installed
+from toktagger.api.schemas.auth import Operation
 from toktagger.api.schemas.annotations import AnnotationBatchTypes
 from toktagger.api.schemas.data import DataParams, DataParamTypes
 from toktagger.api.schemas.models import (
@@ -175,7 +176,7 @@ router = APIRouter(
 )
 
 
-@router.get("/models", operation_id="get_trained_models", tags=["MCP", "read"])
+@router.get("/models", operation_id="get_trained_models", tags=["MCP", Operation.READ])
 async def get_models(
     request: Request,
     project_id: str = Path(description="The ID of the project to get models for."),
@@ -242,7 +243,9 @@ async def get_models(
     return models
 
 
-@router.get("/models/{model_type}", operation_id="get_model", tags=["MCP", "read"])
+@router.get(
+    "/models/{model_type}", operation_id="get_model", tags=["MCP", Operation.READ]
+)
 async def get_model(
     request: Request,
     project_id: str = Path(description="The ID of the project to get models for."),
@@ -299,7 +302,9 @@ async def get_model(
     return model
 
 
-@router.delete("/models/{model_type}", operation_id="delete_models", tags=["delete"])
+@router.delete(
+    "/models/{model_type}", operation_id="delete_models", tags=[Operation.DELETE]
+)
 async def delete_models(
     request: Request,
     project_id: str = Path(description="The ID of the project to get models for."),
@@ -372,7 +377,7 @@ async def delete_models(
 @router.get(
     "/models/{model_type}/train",
     operation_id="get_model_training_info",
-    tags=["MCP", "read"],
+    tags=["MCP", Operation.READ],
 )
 async def get_training_info(
     request: Request,
@@ -430,7 +435,7 @@ async def get_training_info(
 @router.put(
     "/models/{model_type}/train",
     operation_id="start_model_training",
-    tags=["MCP", "create"],
+    tags=["MCP", Operation.CREATE],
 )
 async def start_model_training(
     request: Request,
@@ -598,7 +603,7 @@ async def start_model_training(
 @router.delete(
     "/models/{model_type}/train",
     operation_id="stop_model_training",
-    tags=["MCP", "update"],
+    tags=["MCP", Operation.UPDATE],
 )
 async def stop_model_training(
     request: Request,
@@ -700,7 +705,7 @@ async def stop_model_training(
 @router.post(
     "/models/{model_type}/load/local",
     operation_id="load_model_weights_local",
-    tags=["MCP", "create"],
+    tags=["MCP", Operation.CREATE],
 )
 async def load_model_weights_local(
     request: Request,
@@ -783,7 +788,7 @@ async def load_model_weights_local(
 @router.post(
     "/models/{model_type}/load/gitlab",
     operation_id="load_model_weights_gitlab",
-    tags=["MCP", "create"],
+    tags=["MCP", Operation.CREATE],
 )
 async def load_model_weights_gitlab(
     request: Request,
@@ -882,7 +887,7 @@ async def load_model_weights_gitlab(
 @router.post(
     "/models/{model_type}/load/hugging_face",
     operation_id="load_model_weights_hugging_face",
-    tags=["MCP", "create"],
+    tags=["MCP", Operation.CREATE],
 )
 async def load_model_weights_hugging_face(
     request: Request,
@@ -973,7 +978,7 @@ async def load_model_weights_hugging_face(
 @router.get(
     "/models/{model_type}/load/{task_id}",
     operation_id="get_load_model_status",
-    tags=["MCP", "read", "update"],
+    tags=["MCP", Operation.READ, Operation.UPDATE],
 )
 async def get_load_model_status(
     request: Request,
@@ -1082,7 +1087,7 @@ async def get_load_model_status(
 @router.post(
     "/models/{model_type}/predict",
     operation_id="create_model_predictions",
-    tags=["MCP", "create", "update"],
+    tags=["MCP", Operation.CREATE, Operation.UPDATE],
 )
 async def predict(
     request: Request,
@@ -1247,7 +1252,7 @@ async def predict(
 @router.delete(
     "/models/{model_type}/predict",
     operation_id="delete_model_predictions",
-    tags=["delete"],
+    tags=[Operation.DELETE],
 )
 async def delete_predictions(
     request: Request,
@@ -1311,7 +1316,7 @@ async def delete_predictions(
 @router.post(
     "/samples/{sample_id}/models/{model_type}/predict",
     operation_id="create_sample_model_predictions",
-    tags=["MCP", "create", "update"],
+    tags=["MCP", Operation.CREATE, Operation.UPDATE],
 )
 async def create_sample_predictions(
     request: Request,
@@ -1433,7 +1438,7 @@ async def create_sample_predictions(
 @router.get(
     "/samples/{sample_id}/models/{model_type}/predict/{task_id}",
     operation_id="get_sample_model_predictions",
-    tags=["MCP", "read"],
+    tags=["MCP", Operation.READ],
 )
 async def get_sample_predictions(
     request: Request,
@@ -1544,7 +1549,9 @@ async def get_sample_predictions(
     return prediction_annotations
 
 
-@router.put("/models/{model_id}", operation_id="update_model_status", tags=["update"])
+@router.put(
+    "/models/{model_id}", operation_id="update_model_status", tags=[Operation.UPDATE]
+)
 async def update_model(
     request: Request,
     model_updates: ModelUpdate,
@@ -1595,7 +1602,7 @@ async def update_model(
     )
 
 
-@router.get("/models/{model_id}/evaluate", tags=["read"])
+@router.get("/models/{model_id}/evaluate", tags=[Operation.READ])
 async def evaluate(
     project_id: str,
     model_id: str,

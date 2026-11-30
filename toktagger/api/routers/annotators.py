@@ -10,6 +10,7 @@ from toktagger.api.core.annotators import ANNOTATORS, ANNOTATORS_PER_TASK
 from toktagger.api.core.data_loaders import LoaderRegistry
 from toktagger.api.crud.db import MongoDBClient
 from toktagger.api.crud.utils import get_project, get_sample
+from toktagger.api.schemas.auth import Operation
 from toktagger.api.schemas.annotators import (
     AnnotatorParamTypes,
     AnnotatorTypes,
@@ -29,7 +30,7 @@ router = APIRouter(
 @router.post(
     "/samples/{sample_id}/annotator/{annotator_type}",
     operation_id="create_automated_sample_annotations",
-    tags=["MCP", "read"],
+    tags=["MCP", Operation.READ],
 )
 async def create_annotations(
     request: Request,

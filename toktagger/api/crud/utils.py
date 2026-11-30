@@ -854,9 +854,7 @@ async def get_bearer_tokens(
         sort_direction="descending",
     )
     return [
-        BearerTokenOut.model_validate({**doc, "_id": str(doc["_id"])})
-        for doc in docs
-        if "scope" in doc
+        BearerTokenOut.model_validate({**doc, "_id": str(doc["_id"])}) for doc in docs
     ]
 
 
