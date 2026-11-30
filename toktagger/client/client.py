@@ -29,7 +29,7 @@ from toktagger.client.exceptions import (
     MultipleResultsFoundError,
     NotFoundError,
     AuthenticationError,
-    PermissionError,
+    TokTaggerPermissionError,
     TokTaggerAPIError,
     TokTaggerClientError,
 )
@@ -57,6 +57,8 @@ class TokTaggerClient:
             project = client.get_project_by_name("MST example")
             samples = client.list_samples(project.id, count=100)
 
+    Alternatively, call close() when finished using the client without a with block.
+
     You can also chain together requests on the returned Project / Sample objects,
     without having to provide the ID:
 
@@ -78,7 +80,7 @@ class TokTaggerClient:
     def __init__(
         self,
         base_url: str = "http://localhost:8002",
-        api_token: str | None = os.environ.get("TOKTAGGER_API_TOKEN"),
+        api_token: str | None = None,
         timeout: float = 30.0,
         transport: httpx.BaseTransport | None = None,
     ):
@@ -89,14 +91,14 @@ class TokTaggerClient:
         base_url : str
             Base URL of the TokTagger server; a trailing slash is stripped, by default "http://localhost:8002"
         api_token : str, optional
-            API bearer token, defaulting to TOKTAGGER_API_TOKEN read when this
-            module is imported. A missing or empty token raises TokTaggerClientError.
+            API bearer token, defaulting to TOKTAGGER_API_TOKEN env var if not specified.
         timeout : float
             Per-request HTTP timeout, in seconds, by default 30.0
         transport : httpx.BaseTransport, optional
             A custom httpx transport. Intended as a test hook (e.g.
             `httpx.MockTransport`); leave unset for normal use.
         """
+        api_token = api_token or os.environ.get("TOKTAGGER_API_TOKEN")
         if not api_token:
             raise TokTaggerClientError(
                 "No API token specified! Create one via the UI and specify it when initializing the Client, or set it as the `TOKTAGGER_API_TOKEN` environment variable."
@@ -119,6 +121,10 @@ class TokTaggerClient:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         """Close the underlying HTTP connection, ignoring any in-flight error."""
+        self.close()
+
+    def close(self) -> None:
+        """Close the underlying HTTP connection; safe to call more than once."""
         self._http.close()
 
     def health(self) -> dict[str, Any]:
@@ -143,7 +149,7 @@ class TokTaggerClient:
         self,
         name: str | None = None,
         start: int = 0,
-        count: int = 100,
+        count: int | None = None,
         sort_by: str = "_id",
         sort_direction: Literal["ascending", "descending"] = "descending",
     ) -> list[Project]:
@@ -155,8 +161,8 @@ class TokTaggerClient:
             If provided, only return projects whose name contains this value.
         start : int
             Number of matching projects to skip (pagination offset), by default: 0
-        count : int
-            Maximum number of projects to return, by default: 100
+        count : int | None, default: None
+            Maximum number of projects to return; None returns all matching results.
         sort_by : str
             Field to sort the results by, by default: "_id"
         sort_direction : Literal["ascending", "descending"]
@@ -195,10 +201,11 @@ class TokTaggerClient:
         """
         params = {
             "start": start,
-            "count": count,
             "sort_by": sort_by,
             "sort_direction": sort_direction,
         }
+        if count is not None:
+            params["count"] = count
         if name is not None:
             params["name"] = name
 
@@ -256,15 +263,16 @@ class TokTaggerClient:
             If the API returns a non-2xx response.
         """
         projects = self.list_projects(name=name)
-        if len(projects) == 0:
+        exact_matches = [project for project in projects if project.name == name]
+        if len(exact_matches) == 0:
             raise NotFoundError(None, f"No project found matching name '{name}'.")
-        if len(projects) > 1:
+        if len(exact_matches) > 1:
             raise MultipleResultsFoundError(
-                f"{len(projects)} projects matched name '{name}'; "
-                f"use list_projects() to see all projects matching this name,"
-                f"or use get_project() with a specific project ID."
+                f"{len(exact_matches)} projects matched name '{name}'; "
+                f"use list_projects(name={name}) to see all projects matching this name, "
+                "or use get_project() with a specific project ID."
             )
-        return projects[0]
+        return exact_matches[0]
 
     def create_project(self, project: ProjectIn) -> Project:
         """Create a project and return it bound to this client."""
@@ -284,7 +292,7 @@ class TokTaggerClient:
         project_id: str,
         shot_id: int | None = None,
         start: int = 0,
-        count: int = 100,
+        count: int | None = None,
         sort_by: str = "_id",
         sort_direction: Literal["ascending", "descending"] = "descending",
     ) -> list[Sample]:
@@ -298,8 +306,8 @@ class TokTaggerClient:
             If provided, only return samples with this shot ID.
         start : int, default: 0
             Number of matching samples to skip (pagination offset).
-        count : int, default: 100
-            Maximum number of samples to return.
+        count : int | None, default: None
+            Maximum number of samples to return; None returns all matching results.
         sort_by : str, default: ``"_id"``
             Field to sort the results by.
         sort_direction : {"ascending", "descending"}, default: ``"descending"``
@@ -320,10 +328,11 @@ class TokTaggerClient:
         """
         params = {
             "start": start,
-            "count": count,
             "sort_by": sort_by,
             "sort_direction": sort_direction,
         }
+        if count is not None:
+            params["count"] = count
         if shot_id is not None:
             params["shot_id"] = shot_id
         data = self._request(
@@ -429,7 +438,7 @@ class TokTaggerClient:
         if len(samples) > 1:
             raise MultipleResultsFoundError(
                 f"{len(samples)} samples matched shot ID {shot_id} in project "
-                f"{project_id}; use list_samples() to see all samples matching this shot ID,"
+                f"{project_id}; use list_samples() to see all samples matching this shot ID, "
                 f"or use get_sample() with a specific sample ID."
             )
         return samples[0]
@@ -667,7 +676,7 @@ class TokTaggerClient:
         sample_id: str | None = None,
         validated: bool | None = None,
         start: int = 0,
-        count: int = 100,
+        count: int | None = None,
         sort_by: str = "_id",
         sort_direction: Literal["ascending", "descending"] = "descending",
     ) -> list[AnnotationOutTypes]:
@@ -683,8 +692,8 @@ class TokTaggerClient:
             If provided, only return annotations with this validation status.
         start : int, default: 0
             Number of matching annotations to skip (pagination offset).
-        count : int, default: 100
-            Maximum number of annotations to return.
+        count : int | None, default: None
+            Maximum number of annotations to return; None returns all matching results.
         sort_by : str, default: ``"_id"``
             Field to sort the results by (``"_id"`` is equivalent to timestamp).
         sort_direction : {"ascending", "descending"}, default: ``"descending"``
@@ -706,10 +715,11 @@ class TokTaggerClient:
         """
         params = {
             "start": start,
-            "count": count,
             "sort_by": sort_by,
             "sort_direction": sort_direction,
         }
+        if count is not None:
+            params["count"] = count
         if validated is not None:
             params["validated"] = validated
 
@@ -725,7 +735,7 @@ class TokTaggerClient:
         self,
         method: str,
         path: str,
-        params: dict[str, object] | None = None,
+        params: dict[str, Any] | None = None,
         json: dict | list | None = None,
     ) -> httpx.Response:
         try:
@@ -743,7 +753,7 @@ class TokTaggerClient:
                     "Client could not authenticate with the TokTagger server - have you set a valid API token?",
                 )
             elif response.status_code == 403:
-                raise PermissionError(response.status_code, detail)
+                raise TokTaggerPermissionError(response.status_code, detail)
             elif response.status_code == 404:
                 raise NotFoundError(response.status_code, detail)
             raise TokTaggerAPIError(response.status_code, detail)

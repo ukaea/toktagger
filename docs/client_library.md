@@ -34,7 +34,17 @@ with TokTaggerClient("http://localhost:8002") as client:
         print(sample.shot_id)
 ```
 
-Use the client as a context manager so the underlying HTTP connection is closed when the `with` block exits. If your server runs elsewhere, pass the address as `base_url` (a per-request `timeout` in seconds can also be set).
+Use the client as a context manager so the underlying HTTP connection is closed when the `with` block exits. Alternatively, call `close()` explicitly when finished; repeated calls are safe:
+
+```python
+client = TokTaggerClient("http://localhost:8002")
+try:
+    project = client.get_project_by_name("MST example")
+finally:
+    client.close()
+```
+
+If your server runs elsewhere, pass the address as `base_url` (a per-request `timeout` in seconds can also be set).
 
 Every project, sample and annotation returned by the client has the client bound to it, so you can chain operations without passing IDs around:
 
@@ -155,7 +165,7 @@ Updating requires annotator or admin access to the project, or global-admin perm
 
 | Method | Description |
 |---|---|
-| `client.list_projects(name=None, start=0, count=100, ...)` | List projects; `name` filters by case-insensitive substring |
+| `client.list_projects(name=None, start=0, count=None, ...)` | List projects; `name` filters by case-insensitive substring |
 | `client.get_project(project_id)` | Fetch one project by ID |
 | `client.get_project_by_name(name)` | Fetch the project with this name; raises `NotFoundError` if nothing matches and `MultipleResultsFoundError` if several do (name is a substring match, so several projects can match) |
 | `client.list_samples(project_id, shot_id=None, ...)` | List a project's samples, optionally filtered by shot ID |
@@ -163,7 +173,7 @@ Updating requires annotator or admin access to the project, or global-admin perm
 | `client.get_sample_by_shot_id(project_id, shot_id)` | Fetch the sample with this shot ID; raises if zero or several samples match |
 | `client.get_samples_summary(project_id)` | Aggregated statistics over the project's samples (e.g. counts per annotation type) |
 
-The list methods support pagination with `start` (results to skip) and `count` (max results, default 100), and sorting with `sort_by` / `sort_direction` (default: most recent first).
+The list methods support pagination with `start` (results to skip) and `count` (max results; `None` by default, returning all matching results), and sorting with `sort_by` / `sort_direction` (default: most recent first).
 
 ## Fetching Sample Data
 
@@ -330,11 +340,11 @@ All client errors derive from `TokTaggerClientError`, so you can catch them all 
 | `TokTaggerClientError` | no API token is supplied, the server cannot be reached, or another client-side error |
 | `TokTaggerAPIError` | the API returns a non-2xx response; has `status_code` and `detail` attributes |
 | `AuthenticationError` | a 401 response: the server rejected authentication |
-| `PermissionError` | a 403 response: the caller lacks permission |
+| `TokTaggerPermissionError` | a 403 response: the caller lacks permission |
 | `NotFoundError` | a 404 response, or a by-name / by-shot-ID lookup that matched nothing |
 | `MultipleResultsFoundError` | a by-name / by-shot-ID lookup matched more than one record |
 
-`AuthenticationError`, `PermissionError` and `NotFoundError` inherit from `TokTaggerAPIError` and expose `status_code` and `detail`. Import them from `toktagger.client.exceptions`; its `PermissionError` is distinct from Python's built-in exception.
+`AuthenticationError`, `TokTaggerPermissionError` and `NotFoundError` inherit from `TokTaggerAPIError` and expose `status_code` and `detail`. Import them from `toktagger.client.exceptions`.
 
 ```python
 from toktagger.client import TokTaggerClient
