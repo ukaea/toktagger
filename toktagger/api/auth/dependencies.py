@@ -15,7 +15,7 @@ from toktagger.api.auth.core import (
 from toktagger.api.auth.cookies import set_session_cookies
 from toktagger.api.crud import utils
 from toktagger.api.crud.db import LockTimeoutError
-from toktagger.api.schemas.auth import OPERATIONS
+from toktagger.api.schemas.auth import Operation
 from toktagger.api.schemas.projects import ProjectMember
 from toktagger.api.schemas.users import UserOut
 
@@ -89,7 +89,7 @@ async def _get_user_from_personal_token(request: Request, token: str) -> UserOut
     route = request.scope.get("route")
     # The same tag controls tool exposure and MCP-token access, including direct REST.
     tags = route.tags if isinstance(route, APIRoute) else []
-    required_operations = OPERATIONS.intersection(tags)
+    required_operations = frozenset(Operation).intersection(tags)
     try:
         user_id = await bearer_tokens.authenticate_bearer_token(
             db_client,

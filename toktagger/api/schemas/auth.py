@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import Annotated, Literal, Self, get_args
+from enum import StrEnum
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -19,8 +20,13 @@ class LogoutResponse(BaseModel):
     logout_url: str | None = None
 
 
-Operation = Literal["read", "create", "update", "delete"]
-OPERATIONS: frozenset[Operation] = frozenset(get_args(Operation))
+class Operation(StrEnum):
+    READ = "read"
+    CREATE = "create"
+    UPDATE = "update"
+    DELETE = "delete"
+
+
 TokenScope = Annotated[list[Operation], Field(min_length=1)]
 
 
