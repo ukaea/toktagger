@@ -25,10 +25,22 @@ def _bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-async def _create(client, user_id: str = USER_ALICE_ID, **body) -> dict:
+async def _create(
+    client,
+    user_id: str = USER_ALICE_ID,
+    name: str = "laptop",
+    scope: list[str] | None = None,
+    purpose: str = "api",
+    expires_in_days: int = 30,
+) -> dict:
     response = await client.post(
         "/users/me/tokens",
-        json={"name": "laptop", "scope": ["read"], **body},
+        json={
+            "name": name,
+            "scope": ["read", "create", "update", "delete"] if scope is None else scope,
+            "purpose": purpose,
+            "expires_in_days": expires_in_days,
+        },
         headers=session_headers(get_auth_token(user_id)),
     )
     assert response.status_code == 201, response.text
@@ -190,7 +202,7 @@ async def test_api_token_cannot_manage_tokens(
     unauthenticated_api_client, setup_db_auth
 ):
     client = unauthenticated_api_client
-    created = await _create(client, scope=["read", "create", "delete"])
+    created = await _create(client)
     headers = _bearer(created["token"])
 
     assert (await client.get("/users/me/tokens", headers=headers)).status_code == 403
@@ -210,11 +222,10 @@ async def test_list_filters_by_purpose(
     unauthenticated_api_client, setup_db_auth, purpose
 ):
     client = unauthenticated_api_client
-    created = [
-        await _create(client, purpose=value, scope=["read", "update"])
-        for value in ("api", "mcp")
-    ]
-    assert all(token["scope"] == ["read", "update"] for token in created)
+    created = [await _create(client, purpose=value) for value in ("api", "mcp")]
+    assert all(
+        token["scope"] == ["read", "create", "update", "delete"] for token in created
+    )
     await _create(client, user_id=USER_BOB_ID, purpose="mcp")
     response = await client.get(
         "/users/me/tokens",
@@ -227,7 +238,10 @@ async def test_list_filters_by_purpose(
         for token in created
         if purpose is None or token["purpose"] == purpose
     }
-    assert all(token["scope"] == ["read", "update"] for token in response.json())
+    assert all(
+        token["scope"] == ["read", "create", "update", "delete"]
+        for token in response.json()
+    )
     assert all(
         "token" not in token and "token_hash" not in token for token in response.json()
     )
@@ -518,7 +532,7 @@ async def test_missing_operation_tags_deny_personal_token(
     unauthenticated_api_client, setup_db_auth, monkeypatch
 ):
     client = unauthenticated_api_client
-    token = await _create(client, scope=["read", "update"])
+    token = await _create(client)
     route = next(route for route in auth_router.routes if route.path == "/auth/me")
     monkeypatch.setattr(route, "tags", [])
 
