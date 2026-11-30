@@ -15,6 +15,7 @@ from toktagger.api.auth.core import (
 from toktagger.api.auth.cookies import set_session_cookies
 from toktagger.api.crud import utils
 from toktagger.api.crud.db import LockTimeoutError
+from toktagger.api.schemas.auth import OPERATIONS
 from toktagger.api.schemas.projects import ProjectMember
 from toktagger.api.schemas.users import UserOut
 
@@ -87,10 +88,19 @@ async def _get_user_from_personal_token(request: Request, token: str) -> UserOut
     db_client = request.app.state.db_client
     route = request.scope.get("route")
     # The same tag controls tool exposure and MCP-token access, including direct REST.
-    allows_mcp = isinstance(route, APIRoute) and "MCP" in route.tags
-    user_id = await bearer_tokens.authenticate_bearer_token(
-        db_client, token, purpose=None if allows_mcp else "api"
-    )
+    tags = route.tags if isinstance(route, APIRoute) else []
+    required_operations = OPERATIONS.intersection(tags)
+    try:
+        user_id = await bearer_tokens.authenticate_bearer_token(
+            db_client,
+            token,
+            purpose=None if "MCP" in tags else "api",
+            required_operations=required_operations,
+        )
+    except bearer_tokens.InsufficientScopeError as exc:
+        raise HTTPException(
+            status_code=403, detail="Bearer token scope does not allow this operation"
+        ) from exc
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid or expired bearer token")
     user = await utils.get_user_by_id(db_client, user_id)

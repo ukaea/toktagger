@@ -406,6 +406,30 @@ async def test_error_for_unsupported_tool(mcp_client, setup_db):
 
 @pytest.mark.asyncio
 @pytest.mark.mcp_enabled
+@pytest.mark.parametrize(
+    ("mcp_client", "allowed"),
+    [
+        pytest.param(["create", "update", "delete"], True, id="all-required"),
+        pytest.param(["create", "update"], False, id="missing-delete"),
+    ],
+    indirect=["mcp_client"],
+)
+async def test_tool_execution_requires_all_scopes(mcp_client, allowed, setup_db):
+    arguments = {
+        "project_id": setup_db["project_id_1"],
+        "sample_id": setup_db["sample_id_1"],
+        "annotations": [],
+    }
+    if allowed:
+        result = await mcp_client.call_tool("update_sample_annotations", arguments)
+        assert not result.is_error
+    else:
+        with pytest.raises(ToolError, match="Bearer token scope does not allow"):
+            await mcp_client.call_tool("update_sample_annotations", arguments)
+
+
+@pytest.mark.asyncio
+@pytest.mark.mcp_enabled
 async def test_error_for_unauthenticated(mcp_client, api_client, setup_db):
     """Cannot use MCP tool without valid token"""
 

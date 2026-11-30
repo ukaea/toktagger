@@ -8,7 +8,7 @@ router = APIRouter(
 )
 
 
-@router.get("/files", response_model=list[str], operation_id="get_files")
+@router.get("/files", response_model=list[str], operation_id="get_files", tags=["read"])
 async def get_files(request: Request, dir_path: str, file_type: str) -> list[str]:
     """
     Get a list of file names within the specified directory.
@@ -35,7 +35,12 @@ async def get_files(request: Request, dir_path: str, file_type: str) -> list[str
     return file_names
 
 
-@router.get("/directories", response_model=list[str], operation_id="get_directories")
+@router.get(
+    "/directories",
+    response_model=list[str],
+    operation_id="get_directories",
+    tags=["read"],
+)
 async def get_directories(request: Request, dir_path: str, file_type: str) -> list[str]:
     """
     Get a list of directories within the specified path, filtered by file type.

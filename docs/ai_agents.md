@@ -22,7 +22,7 @@ Restart TokTagger after changing this setting.
 ## User Setup
 For your AI agent to be able to access the MCP server, you will need to configure it within your harness.
 
-Firstly, login to the TokTagger UI and go to the `Profile` page. Create an `MCP` token, and record the value (this is only shown once).
+Firstly, login to the TokTagger UI and go to the `Profile` page. Create an `MCP` token, select the scopes the agent needs, and record the value (this is only shown once). Keep the default `read` scope for a read-only agent; grant other scopes only when needed.
 
 Next, add an entry in your agent's MCP configuration. You will need to provide:
 

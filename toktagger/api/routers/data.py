@@ -61,7 +61,7 @@ async def _get_data(
     return data
 
 
-@router.post("", response_model=DataResponseType)
+@router.post("", response_model=DataResponseType, tags=["read"])
 async def get_data(
     request: Request,
     project_id: str,
@@ -105,7 +105,7 @@ async def get_data(
 @router.post(
     "/summary",
     operation_id="get_sample_data_summary",
-    tags=["MCP"],
+    tags=["MCP", "read"],
     response_model=DataSummaryTypes,
 )
 async def get_sample_data_summary(

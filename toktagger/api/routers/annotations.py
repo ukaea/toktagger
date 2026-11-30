@@ -39,7 +39,7 @@ def stale_annotations_conflict(stale_ids: list[str]) -> HTTPException:
 @router.get(
     "/annotations",
     operation_id="get_project_annotations",
-    tags=["MCP"],
+    tags=["MCP", "read"],
     response_model=list[AnnotationOutTypes],
     responses={
         200: {"description": "Annotations for this project returned successfully."},
@@ -151,7 +151,7 @@ async def get_all_annotations(
 @router.put(
     "/annotations",
     operation_id="import_annotations",
-    tags=["MCP"],
+    tags=["MCP", "create", "update"],
     responses={
         200: {"description": "Annotations for this project updated successfully."},
         404: {"description": "Project not found with that ID."},
@@ -219,6 +219,7 @@ async def import_annotations(
         200: {"description": "Annotations for this project deleted successfully."},
         404: {"description": "Project not found with that ID."},
     },
+    tags=["delete"],
 )
 async def delete_all_annotations(
     request: Request,
@@ -256,7 +257,7 @@ async def delete_all_annotations(
 @router.get(
     "/samples/{sample_id}/annotations",
     operation_id="get_sample_annotations",
-    tags=["MCP"],
+    tags=["MCP", "read"],
     response_model=list[AnnotationOutTypes],
     responses={
         200: {"description": "Annotations for this sample returned successfully."},
@@ -381,7 +382,7 @@ async def get_annotations(
 @router.put(
     "/samples/{sample_id}/annotations",
     operation_id="update_sample_annotations",
-    tags=["MCP"],
+    tags=["MCP", "create", "update", "delete"],
     responses={
         200: {"description": "Annotations for this sample updated successfully."},
         404: {"description": "Project or Sample not found with that ID."},
@@ -538,6 +539,7 @@ async def update_annotations(
         200: {"description": "Matching annotations deleted; unknown ids are ignored."},
         404: {"description": "Project or Sample not found with that ID."},
     },
+    tags=["delete"],
 )
 async def remove_annotations(
     request: Request,
@@ -600,6 +602,7 @@ async def remove_annotations(
         200: {"description": "Annotation deleted successfully."},
         404: {"description": "Project, Sample or Annotation not found with that ID."},
     },
+    tags=["delete"],
 )
 async def remove_annotation(
     request: Request,

@@ -29,7 +29,7 @@ router = APIRouter(
 @router.post(
     "/samples/{sample_id}/annotator/{annotator_type}",
     operation_id="create_automated_sample_annotations",
-    tags=["MCP"],
+    tags=["MCP", "read"],
 )
 async def create_annotations(
     request: Request,

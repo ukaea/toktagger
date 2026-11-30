@@ -184,11 +184,13 @@ Use a personal API token for scripts. To create a token:
 
 1. Sign in to TokTagger.
 2. Open **Profile** from the Projects page.
-3. In **API tokens**, enter a name for the token and select when the token expires.
+3. In **API tokens**, enter a name, choose an expiry, and select the scopes the script needs. Only `read` is selected by default.
 4. Click **Create token**.
 5. Copy the token. TokTagger shows the token one time only.
 
-A token has the same access as your account. Keep it secret. If a person gets your token, revoke it immediately: click the **Revoke** button next to the token.
+A personal token can only call operations that both your account and the token's scopes allow. Available scopes are `read`, `create`, `update`, and `delete`. Check the operation tags in the API docs. A token must grant all scopes tagged on the endpoint, even if the request only exercises some of them. Scopes do not imply one another: a script that writes and then reads needs both grants. The Profile page lists each token's scopes. Reissue any tokens created before scopes were introduced; those tokens no longer work.
+
+Keep the token secret. If a person gets your token, revoke it immediately: click the **Revoke** button next to the token.
 
 A token stops working when:
 
@@ -212,14 +214,14 @@ python scripts/setup.py
 Personal bearer tokens have a purpose: `api` for REST scripts or `mcp` for MCP clients.
 MCP-purpose tokens can authenticate only operations exposed as MCP tools (routes tagged `MCP`),
 including direct REST calls to those operations. Other protected REST operations reject them
-with HTTP 401. Account status, project membership, and role checks still apply.
+with HTTP 401. MCP tools also require all operation scopes tagged on the underlying endpoint; a missing grant returns HTTP 403 from the API. Account status, project membership, and role checks still apply.
 Configure your MCP client to send `Authorization: Bearer <token>` on every request to `/mcp/`.
 TokTagger forwards that header to its internal API for tool authentication; browser cookies
 are not forwarded. MCP initialization and tool discovery do not currently require authentication.
 
 Using an authenticated browser session (including the CSRF header), create an MCP token with
 `POST /users/me/tokens` and a JSON body such as
-`{"name": "my MCP client", "purpose": "mcp", "expires_in_days": 30}`.
+`{"name": "my MCP client", "purpose": "mcp", "scope": ["read"], "expires_in_days": 30}`.
 The token is returned only once and uses the same lifetime limit as an API token.
 
 `GET /users/me/tokens` lists both purposes; add `?purpose=api` or `?purpose=mcp` to filter.

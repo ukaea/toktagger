@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -19,8 +19,14 @@ class LogoutResponse(BaseModel):
     logout_url: str | None = None
 
 
+Operation = Literal["read", "create", "update", "delete"]
+OPERATIONS: frozenset[Operation] = frozenset(get_args(Operation))
+TokenScope = Annotated[list[Operation], Field(min_length=1)]
+
+
 class BearerTokenCreate(BaseModel):
     purpose: Literal["api", "mcp"] = "api"
+    scope: TokenScope
     name: str = Field(..., min_length=1, max_length=100)
     expires_in_days: int = Field(30, gt=0)
 
@@ -50,6 +56,7 @@ class SessionUpdate(BaseModel):
 
 class BearerTokenBase(BaseModel):
     purpose: Literal["api", "mcp"] = "api"
+    scope: TokenScope
     name: str = Field(..., min_length=1, max_length=100)
     hint: str = Field(
         ..., min_length=1, max_length=8, description="Last characters of the token."

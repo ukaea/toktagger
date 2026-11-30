@@ -853,7 +853,11 @@ async def get_bearer_tokens(
         sort_by="created_at",
         sort_direction="descending",
     )
-    return [BearerTokenOut.model_validate({**d, "_id": str(d["_id"])}) for d in docs]
+    return [
+        BearerTokenOut.model_validate({**doc, "_id": str(doc["_id"])})
+        for doc in docs
+        if "scope" in doc
+    ]
 
 
 async def create_user(db_client: MongoDBClient, user: UserIn) -> str:

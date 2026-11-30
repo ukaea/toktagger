@@ -24,7 +24,9 @@ router = APIRouter(
 )
 
 
-@router.get("", response_model=list[UserOut], operation_id="list_users", tags=["MCP"])
+@router.get(
+    "", response_model=list[UserOut], operation_id="list_users", tags=["MCP", "read"]
+)
 async def list_users(
     request: Request,
     _: UserOut = Depends(require_global_admin),
@@ -64,7 +66,7 @@ async def list_users(
     "/me/memberships",
     response_model=list[ProjectMemberOut],
     operation_id="list_my_memberships",
-    tags=["MCP"],
+    tags=["MCP", "read"],
 )
 async def list_my_memberships(
     request: Request,
@@ -107,7 +109,7 @@ async def list_my_memberships(
     )
 
 
-@router.get("/me/tokens", response_model=list[BearerTokenOut])
+@router.get("/me/tokens", response_model=list[BearerTokenOut], tags=["read"])
 async def list_my_bearer_tokens(
     request: Request,
     purpose: Literal["api", "mcp"] | None = None,
@@ -142,7 +144,9 @@ async def list_my_bearer_tokens(
     )
 
 
-@router.post("/me/tokens", response_model=BearerTokenCreated, status_code=201)
+@router.post(
+    "/me/tokens", response_model=BearerTokenCreated, status_code=201, tags=["create"]
+)
 async def create_my_bearer_token(
     request: Request,
     body: BearerTokenCreate,
@@ -178,10 +182,11 @@ async def create_my_bearer_token(
         body.name,
         body.expires_in_days * 24 * 60 * 60,
         purpose=body.purpose,
+        scope=body.scope,
     )
 
 
-@router.delete("/me/tokens/{token_id}", status_code=204)
+@router.delete("/me/tokens/{token_id}", status_code=204, tags=["delete"])
 async def revoke_my_bearer_token(
     request: Request,
     token_id: str = Path(description="The ID of the bearer token to revoke."),
@@ -217,7 +222,9 @@ async def revoke_my_bearer_token(
         raise HTTPException(status_code=404, detail="bearer token not found")
 
 
-@router.get("/{user_id}", response_model=UserOut, operation_id="get_user", tags=["MCP"])
+@router.get(
+    "/{user_id}", response_model=UserOut, operation_id="get_user", tags=["MCP", "read"]
+)
 async def get_user(
     request: Request,
     user_id: str = Path(description="The ID of the user to retrieve."),
@@ -264,7 +271,7 @@ async def get_user(
     return user
 
 
-@router.put("/{user_id}")
+@router.put("/{user_id}", tags=["update"])
 async def update_user(
     request: Request,
     body: UserUpdate,
@@ -324,7 +331,7 @@ async def update_user(
     await sessions.end_user_sessions(db_client, target.id)
 
 
-@router.delete("/{user_id}")
+@router.delete("/{user_id}", tags=["delete"])
 async def delete_user(
     request: Request,
     user_id: str = Path(description="The ID of the user to delete."),

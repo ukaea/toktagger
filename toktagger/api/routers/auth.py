@@ -37,7 +37,7 @@ def _validate_return_to(return_to: str) -> str:
     return return_to
 
 
-@router.get("/login")
+@router.get("/login", tags=["read"])
 async def login_redirect(
     request: Request,
     return_to: str = DEFAULT_RETURN_TO,
@@ -55,7 +55,7 @@ async def login_redirect(
         return _login_error("idp_unavailable")
 
 
-@router.get("/callback")
+@router.get("/callback", tags=["create", "update"])
 async def callback(
     request: Request, idp: oidc.IdentityProvider = Depends(oidc.get_idp)
 ):
@@ -98,7 +98,7 @@ async def callback(
     return response
 
 
-@router.get("/me", response_model=UserOut)
+@router.get("/me", response_model=UserOut, tags=["read"])
 async def get_me(current_user: UserOut = Depends(get_current_user)):
     return current_user
 
@@ -124,7 +124,7 @@ async def _end_session_url(
     return f"{endpoint}?{query}"
 
 
-@router.post("/logout", response_model=LogoutResponse)
+@router.post("/logout", response_model=LogoutResponse, tags=["delete"])
 async def logout(
     request: Request,
     response: Response,

@@ -5,12 +5,19 @@ import time
 from datetime import datetime
 
 import pytest
+from bson import ObjectId
 from pydantic import ValidationError
 
-from tests.db_definitions import USER_ADMIN_ID, USER_ALICE_ID, USER_BOB_ID
+from tests.db_definitions import (
+    ANNOTATION_1,
+    PROJECT_3,
+    USER_ADMIN_ID,
+    USER_ALICE_ID,
+    USER_BOB_ID,
+)
 from tests.identity import get_auth_token, session_headers
 from toktagger.api import config
-from toktagger.api.auth import bearer_tokens
+from toktagger.api.routers.auth import router as auth_router
 from toktagger.api.schemas.auth import BearerTokenCreate
 
 
@@ -21,7 +28,7 @@ def _bearer(token: str) -> dict[str, str]:
 async def _create(client, user_id: str = USER_ALICE_ID, **body) -> dict:
     response = await client.post(
         "/users/me/tokens",
-        json={"name": "laptop", **body},
+        json={"name": "laptop", "scope": ["read"], **body},
         headers=session_headers(get_auth_token(user_id)),
     )
     assert response.status_code == 201, response.text
@@ -183,12 +190,12 @@ async def test_api_token_cannot_manage_tokens(
     unauthenticated_api_client, setup_db_auth
 ):
     client = unauthenticated_api_client
-    created = await _create(client)
+    created = await _create(client, scope=["read", "create", "delete"])
     headers = _bearer(created["token"])
 
     assert (await client.get("/users/me/tokens", headers=headers)).status_code == 403
     response = await client.post(
-        "/users/me/tokens", json={"name": "more"}, headers=headers
+        "/users/me/tokens", json={"name": "more", "scope": ["read"]}, headers=headers
     )
     assert response.status_code == 403
     response = await client.delete(
@@ -203,7 +210,11 @@ async def test_list_filters_by_purpose(
     unauthenticated_api_client, setup_db_auth, purpose
 ):
     client = unauthenticated_api_client
-    created = [await _create(client, purpose=value) for value in ("api", "mcp")]
+    created = [
+        await _create(client, purpose=value, scope=["read", "update"])
+        for value in ("api", "mcp")
+    ]
+    assert all(token["scope"] == ["read", "update"] for token in created)
     await _create(client, user_id=USER_BOB_ID, purpose="mcp")
     response = await client.get(
         "/users/me/tokens",
@@ -216,6 +227,7 @@ async def test_list_filters_by_purpose(
         for token in created
         if purpose is None or token["purpose"] == purpose
     }
+    assert all(token["scope"] == ["read", "update"] for token in response.json())
     assert all(
         "token" not in token and "token_hash" not in token for token in response.json()
     )
@@ -233,7 +245,7 @@ async def test_invalid_purpose_is_rejected(
     else:
         response = await client.post(
             "/users/me/tokens",
-            json={"name": "invalid", "purpose": "invalid"},
+            json={"name": "invalid", "purpose": "invalid", "scope": ["read"]},
             headers=headers,
         )
     assert response.status_code == 422
@@ -241,18 +253,12 @@ async def test_invalid_purpose_is_rejected(
 
 @pytest.mark.asyncio
 async def test_mcp_token_authentication_and_revocation(
-    unauthenticated_api_client, setup_db_auth, db_client
+    unauthenticated_api_client, setup_db_auth
 ):
     client = unauthenticated_api_client
     created = await _create(client, purpose="mcp")
     assert created["purpose"] == "mcp"
     assert created["token"].startswith("tt_mcp_")
-    assert (
-        await bearer_tokens.authenticate_bearer_token(
-            db_client, created["token"], purpose="mcp"
-        )
-        == USER_ALICE_ID
-    )
     response = await client.get(
         f"/users/{USER_ALICE_ID}", headers=_bearer(created["token"])
     )
@@ -265,12 +271,10 @@ async def test_mcp_token_authentication_and_revocation(
         headers=session_headers(get_auth_token(USER_ALICE_ID)),
     )
     assert response.status_code == 204
-    assert (
-        await bearer_tokens.authenticate_bearer_token(
-            db_client, created["token"], purpose="mcp"
-        )
-        is None
+    response = await client.get(
+        f"/users/{USER_ALICE_ID}", headers=_bearer(created["token"])
     )
+    assert response.status_code == 401
 
 
 @pytest.mark.asyncio
@@ -283,7 +287,9 @@ async def test_mcp_token_cannot_manage_tokens(
 
     assert (await client.get("/users/me/tokens", headers=headers)).status_code == 401
     response = await client.post(
-        "/users/me/tokens", json={"name": "more", "purpose": "mcp"}, headers=headers
+        "/users/me/tokens",
+        json={"name": "more", "purpose": "mcp", "scope": ["read"]},
+        headers=headers,
     )
     assert response.status_code == 401
     response = await client.delete(
@@ -334,7 +340,7 @@ async def test_lifetime_above_maximum_is_rejected(
     max_days = config.settings.auth.api_token_max_lifetime_days
     response = await unauthenticated_api_client.post(
         "/users/me/tokens",
-        json={"name": "laptop", "expires_in_days": max_days + 1},
+        json={"name": "laptop", "expires_in_days": max_days + 1, "scope": ["read"]},
         headers=session_headers(get_auth_token(USER_ALICE_ID)),
     )
     assert response.status_code == 422
@@ -355,22 +361,34 @@ def test_default_max_lifetime_is_365_days(monkeypatch):
     default = type(config.settings.auth).model_fields["api_token_max_lifetime_days"]
     assert default.default == 365
     monkeypatch.setattr(config.settings.auth, "api_token_max_lifetime_days", 365)
-    assert BearerTokenCreate(name="laptop", expires_in_days=365).expires_in_days == 365
+    assert (
+        BearerTokenCreate(
+            name="laptop", scope=["read"], expires_in_days=365
+        ).expires_in_days
+        == 365
+    )
     with pytest.raises(ValidationError, match="at most 365 days"):
-        BearerTokenCreate(name="laptop", expires_in_days=366)
+        BearerTokenCreate(name="laptop", scope=["read"], expires_in_days=366)
 
 
 def test_create_schema_follows_configured_max_lifetime(monkeypatch):
     monkeypatch.setattr(config.settings.auth, "api_token_max_lifetime_days", 7)
-    assert BearerTokenCreate(name="laptop", expires_in_days=7).expires_in_days == 7
+    assert (
+        BearerTokenCreate(
+            name="laptop", scope=["read"], expires_in_days=7
+        ).expires_in_days
+        == 7
+    )
     with pytest.raises(ValidationError, match="at most 7 days"):
-        BearerTokenCreate(name="laptop", expires_in_days=8)
+        BearerTokenCreate(name="laptop", scope=["read"], expires_in_days=8)
 
 
 @pytest.mark.parametrize("expires_in_days", [0, -1])
 def test_create_schema_rejects_non_positive_lifetime(expires_in_days: int):
     with pytest.raises(ValidationError):
-        BearerTokenCreate(name="laptop", expires_in_days=expires_in_days)
+        BearerTokenCreate(
+            name="laptop", scope=["read"], expires_in_days=expires_in_days
+        )
 
 
 @pytest.mark.asyncio
@@ -384,3 +402,145 @@ async def test_bearer_token_follows_project_membership(
         headers=_bearer(created["token"]),
     )
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope_body", [{}, {"scope": []}, {"scope": ["write"]}])
+async def test_create_requires_valid_scope(
+    unauthenticated_api_client, setup_db_auth, scope_body
+):
+    response = await unauthenticated_api_client.post(
+        "/users/me/tokens",
+        json={"name": "laptop", **scope_body},
+        headers=session_headers(get_auth_token(USER_ALICE_ID)),
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"][:2] == ["body", "scope"]
+
+
+@pytest.mark.asyncio
+async def test_read_and_create_scope_allow_only_matching_operations(
+    unauthenticated_api_client, setup_db_auth
+):
+    client = unauthenticated_api_client
+    token = await _create(client, user_id=USER_ADMIN_ID, scope=["read", "create"])
+    headers = _bearer(token["token"])
+    project_url = f"/projects/{setup_db_auth['project_id']}"
+
+    response = await client.post(
+        f"{project_url}/samples/next", json=[], headers=headers
+    )
+    assert response.status_code == 200
+    assert response.json()["_id"] == setup_db_auth["sample_id"]
+
+    response = await client.post(
+        "/projects", json=PROJECT_3.model_dump(mode="json"), headers=headers
+    )
+    assert response.status_code == 200
+
+    response = await client.delete(project_url, headers=headers)
+    assert response.status_code == 403
+    assert "scope" in response.json()["detail"]
+    assert (await client.get(project_url, headers=headers)).status_code == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("purpose", ["api", "mcp"])
+@pytest.mark.parametrize(
+    ("scope", "expected_status"),
+    [
+        pytest.param(["update", "delete"], 403, id="missing-create"),
+        pytest.param(["create", "delete"], 403, id="missing-update"),
+        pytest.param(["create", "update"], 403, id="missing-delete"),
+        pytest.param(["create", "update", "delete"], 200, id="all-required"),
+    ],
+)
+async def test_annotation_save_requires_every_operation_scope(
+    unauthenticated_api_client, setup_db_auth, purpose, scope, expected_status
+):
+    client = unauthenticated_api_client
+    token = await _create(client, user_id=USER_ADMIN_ID, purpose=purpose, scope=scope)
+    headers = _bearer(token["token"])
+    project_id, sample_id = setup_db_auth["project_id"], setup_db_auth["sample_id"]
+    url = f"/projects/{project_id}/samples/{sample_id}/annotations"
+
+    response = await client.put(
+        url, json=[ANNOTATION_1.model_dump(mode="json")], headers=headers
+    )
+    assert response.status_code == expected_status
+    if expected_status == 403:
+        assert "scope" in response.json()["detail"]
+    else:
+        assert len(response.json()) == 1
+
+    session = session_headers(get_auth_token(USER_ADMIN_ID))
+    saved = await client.get(url, headers=session)
+    assert saved.status_code == 200
+    assert len(saved.json()) == (1 if expected_status == 200 else 0)
+
+    # Write grants do not imply read.
+    response = await client.get(url, headers=headers)
+    assert response.status_code == 403
+    assert "scope" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_legacy_token_cannot_authenticate_or_break_listing(
+    unauthenticated_api_client, setup_db_auth, db_client
+):
+    client = unauthenticated_api_client
+    legacy = "tt_api_legacy"
+    now = time.time()
+    await db_client.db["bearer_tokens"].insert_one(
+        dict(
+            user_id=ObjectId(USER_ALICE_ID),
+            purpose="api",
+            name="legacy",
+            hint="gacy",
+            token_hash=hashlib.sha256(legacy.encode()).hexdigest(),
+            created_at=now,
+            expires_at=now + 3600,
+        )
+    )
+    current = await _create(client)
+
+    response = await client.get("/auth/me", headers=_bearer(legacy))
+    assert response.status_code == 401
+    response = await client.get(
+        "/users/me/tokens", headers=session_headers(get_auth_token(USER_ALICE_ID))
+    )
+    assert response.status_code == 200
+    assert [token["_id"] for token in response.json()] == [current["_id"]]
+
+
+@pytest.mark.asyncio
+async def test_missing_operation_tags_deny_personal_token(
+    unauthenticated_api_client, setup_db_auth, monkeypatch
+):
+    client = unauthenticated_api_client
+    token = await _create(client, scope=["read", "update"])
+    route = next(route for route in auth_router.routes if route.path == "/auth/me")
+    monkeypatch.setattr(route, "tags", [])
+
+    response = await client.get("/auth/me", headers=_bearer(token["token"]))
+    assert response.status_code == 403
+    assert "scope" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_documented_api_operations_declare_required_scopes(
+    unauthenticated_api_client,
+):
+    response = await unauthenticated_api_client.get("/openapi.json")
+    assert response.status_code == 200
+    paths = response.json()["paths"]
+    assert "/projects" in paths
+    for path, operations in paths.items():
+        for method, operation in operations.items():
+            tags = [
+                tag
+                for tag in operation.get("tags", [])
+                if tag in {"read", "create", "update", "delete"}
+            ]
+            assert tags, f"{method.upper()} {path} has no operation tags"
+            assert len(tags) == len(set(tags)), f"{method.upper()} {path}: {tags}"
