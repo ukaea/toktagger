@@ -658,7 +658,8 @@ def _get_sal_signal(
 class FAIRMASTDataLoader(DataLoader):
     signal_name_help = (
         "Use the <group>/<variable> path of the signal in the FAIR MAST Level 2 "
-        "shot file."
+        "shot file. "
+        "Append [index] to select a channel by zero-based position."
     )
 
     @classmethod
@@ -709,7 +710,28 @@ def _get_fair_mast_signals(
             ds = data_tree[name]
         except KeyError:
             results[name] = None
-            continue
+            # Extract signal_name and channel
+            # Example: name: dalpha[12] -> signal: dalpha, channel: 12
+            selector = re.fullmatch(r"(.+)\[([0-9]+)\]", name)
+            if selector is None:
+                continue
+
+            signal_path, channel_index_text = selector.groups()
+            try:
+                ds = data_tree[signal_path]
+                channel_index = int(channel_index_text)
+            except (KeyError, ValueError):
+                continue
+
+            if not isinstance(ds, xr.DataArray) or ds.ndim != 2 or "time" not in ds.dims:
+                continue
+
+            channel_dim = next(dim for dim in ds.dims if dim != "time")
+            if channel_index >= ds.sizes[channel_dim]:
+                continue
+
+            # Select the channel
+            ds = ds.isel({channel_dim:channel_index}, drop=True)
 
         ds = ds.sel(time=slice(time_min, time_max))
 
