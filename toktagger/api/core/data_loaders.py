@@ -723,7 +723,11 @@ def _get_fair_mast_signals(
             except (KeyError, ValueError):
                 continue
 
-            if not isinstance(ds, xr.DataArray) or ds.ndim != 2 or "time" not in ds.dims:
+            if (
+                not isinstance(ds, xr.DataArray)
+                or ds.ndim != 2
+                or "time" not in ds.dims
+            ):
                 continue
 
             channel_dim = next(dim for dim in ds.dims if dim != "time")
@@ -731,7 +735,7 @@ def _get_fair_mast_signals(
                 continue
 
             # Select the channel
-            ds = ds.isel({channel_dim:channel_index}, drop=True)
+            ds = ds.isel({channel_dim: channel_index}, drop=True)
 
         ds = ds.sel(time=slice(time_min, time_max))
 
