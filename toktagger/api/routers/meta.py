@@ -6,6 +6,7 @@ from toktagger.api import config
 from toktagger.api.auth.dependencies import get_current_user
 from toktagger.api.core.data_loaders import LoaderRegistry
 from toktagger.api.models import check_models_enabled, models_dependencies_installed
+from toktagger.api.schemas.auth import Operation
 from toktagger.api.schemas.models import LoadMethods
 from toktagger.api.schemas.annotators import ANNOTATOR_REGISTRY
 from toktagger.api.schemas.projects import Task
@@ -22,7 +23,7 @@ router = APIRouter(
 )
 
 
-@router.get("/dataloader", operation_id="get_dataloaders")
+@router.get("/dataloader", operation_id="get_dataloaders", tags=[Operation.READ])
 async def get_dataloaders(request: Request) -> list[str]:
     """
     Get a list of all registered data loader names
@@ -52,7 +53,9 @@ async def get_dataloaders(request: Request) -> list[str]:
     return LoaderRegistry.names()
 
 
-@router.get("/dataloader/{loader}", operation_id="get_data_schema")
+@router.get(
+    "/dataloader/{loader}", operation_id="get_data_schema", tags=[Operation.READ]
+)
 async def get_data_schema(loader: str) -> dict[str, typing.Any]:
     """
     Get the data parameter schema required for getting data with this data
@@ -85,7 +88,11 @@ async def get_data_schema(loader: str) -> dict[str, typing.Any]:
     return LoaderRegistry.get_data_schema(loader)
 
 
-@router.get("/dataloader/{loader}/help", operation_id="get_signal_name_help")
+@router.get(
+    "/dataloader/{loader}/help",
+    operation_id="get_signal_name_help",
+    tags=[Operation.READ],
+)
 async def get_signal_name_help(loader: str) -> str | None:
     """
     Get help text describing the signal names a data loader expects, if the
@@ -124,6 +131,7 @@ async def get_signal_name_help(loader: str) -> str | None:
     "/models",
     operation_id="get_model_types",
     dependencies=[Depends(check_models_enabled)],
+    tags=[Operation.READ],
 )
 async def get_model_types(task: str) -> list[str]:
     """
@@ -163,6 +171,7 @@ async def get_model_types(task: str) -> list[str]:
     "/models/load",
     operation_id="get_model_load_methods",
     dependencies=[Depends(check_models_enabled)],
+    tags=[Operation.READ],
 )
 async def get_model_load_methods() -> list[str]:
     """
@@ -204,6 +213,7 @@ async def get_model_load_methods() -> list[str]:
     "/models/load/{load_method}",
     operation_id="get_model_load_method_allowlist",
     dependencies=[Depends(check_models_enabled)],
+    tags=[Operation.READ],
 )
 async def get_model_load_method_allowlist(load_method: LoadMethods) -> str | None:
     """
@@ -259,6 +269,7 @@ async def get_model_load_method_allowlist(load_method: LoadMethods) -> str | Non
     "/models/{model}/train",
     operation_id="get_model_training_schema",
     dependencies=[Depends(check_models_enabled)],
+    tags=[Operation.READ],
 )
 async def get_model_training_schema(model: str) -> dict[str, typing.Any] | None:
     """
@@ -297,6 +308,7 @@ async def get_model_training_schema(model: str) -> dict[str, typing.Any] | None:
     "/models/{model}/predict",
     operation_id="get_model_prediction_schema",
     dependencies=[Depends(check_models_enabled)],
+    tags=[Operation.READ],
 )
 async def get_model_prediction_schema(model: str) -> dict[str, typing.Any] | None:
     """
@@ -334,6 +346,7 @@ async def get_model_prediction_schema(model: str) -> dict[str, typing.Any] | Non
 @router.get(
     "/annotators",
     operation_id="get_annotator_types",
+    tags=[Operation.READ],
 )
 async def get_annotator_types(task: Task) -> list[str]:
     """
