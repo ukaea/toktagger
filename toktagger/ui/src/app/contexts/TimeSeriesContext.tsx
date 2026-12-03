@@ -97,19 +97,26 @@ const AnnotationMenuIdContext = createContext(TIME_SERIES_ANNOTATION_MENU);
 export const useAnnotationMenuId = () => useContext(AnnotationMenuIdContext);
 
 // Annotations bound to another signal belong to other panels, so they are kept but not shown here.
-const isShownForSignal =
-  (signalName: string | null) =>
+// A null list shows all annotations.
+const isShownForSignals =
+  (signalNames: readonly string[] | null) =>
   (annotation: { signal_name?: string | null }) =>
-    signalName === null ||
+    signalNames === null ||
     !annotation.signal_name ||
-    annotation.signal_name === signalName;
+    signalNames.includes(annotation.signal_name);
+
+// Joined so that the effect below depends on the names, not on the identity of the array.
+const SIGNAL_SEPARATOR = "\u0000";
 
 export const TimeSeriesProvider = ({
   signalName = null,
+  shownSignals = null,
   children,
 }: {
   // Binds annotations created here to a signal; null for single-signal views.
   signalName?: string | null;
+  // Show only the annotations of these signals, and those of no signal; null uses signalName.
+  shownSignals?: readonly string[] | null;
   children: React.ReactNode;
 }) => {
   const {
@@ -192,7 +199,15 @@ export const TimeSeriesProvider = ({
   // The sample's annotations are shared with other tools, so this view must replace
   // only its own and carry the rest through untouched. Without this, annotations it
   // cannot represent - shot labels, for example - are lost on every edit.
-  const isShownHere = isShownForSignal(signalName);
+  const shownSignalsKey =
+    shownSignals !== null
+      ? shownSignals.join(SIGNAL_SEPARATOR)
+      : signalName !== null
+        ? signalName
+        : null;
+  const isShownHere = isShownForSignals(
+    shownSignalsKey === null ? null : shownSignalsKey.split(SIGNAL_SEPARATOR),
+  );
 
   const mergeTimeSeriesAnnotations = (
     previous: Annotation[],
@@ -261,9 +276,15 @@ export const TimeSeriesProvider = ({
   useEffect(() => {
     cancelOngoingActionRef.current(); // If the annotations are changed, any ongoing annotations must be cancelled
     setAnnotations(
-      parseRawAnnotations(rawAnnotations).filter(isShownForSignal(signalName)),
+      parseRawAnnotations(rawAnnotations).filter(
+        isShownForSignals(
+          shownSignalsKey === null
+            ? null
+            : shownSignalsKey.split(SIGNAL_SEPARATOR),
+        ),
+      ),
     );
-  }, [parseRawAnnotations, rawAnnotations, signalName]);
+  }, [parseRawAnnotations, rawAnnotations, shownSignalsKey]);
 
   // Each request restarts the timer; a ref-held timeout would stop the compiler memoising the callers.
   const requestSync = () => {

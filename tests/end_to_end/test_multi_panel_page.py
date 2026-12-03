@@ -1,5 +1,7 @@
-from tests.endpoints import session
 from playwright.sync_api import Page, expect
+
+from tests.endpoints import session
+from toktagger.api.schemas.annotations import TimeRegion
 
 LAYOUT = {
     "panels": [
@@ -438,3 +440,75 @@ def test_layout_preview_warns_about_overlapping_panels(server_setup, page: Page)
         lambda r: r.url.endswith("/projects") and r.request.method == "POST"
     ):
         modal.get_by_role("button", name="Create").click()
+
+
+def add_signal_annotations(page: Page, project_id: str, sample_id: str) -> None:
+    """Add an ELM bound to TE (spectrogram) and an IRE bound to ip (traces), then reload."""
+    regions = [
+        TimeRegion(label="ELM", created_by="test", time_min=0.1, time_max=0.2, signal_name="TE"),
+        TimeRegion(label="IRE", created_by="test", time_min=0.3, time_max=0.4, signal_name="ip"),
+    ]  # fmt: skip
+    response = session.put(
+        f"http://localhost:8002/projects/{project_id}/samples/{sample_id}/annotations",
+        json=[region.model_dump(mode="json") for region in regions],
+    )
+    assert response.status_code == 200, response.text
+    with page.expect_response(lambda r: "panels/traces/data" in r.url):
+        page.reload()
+
+
+def table_rows(page: Page):
+    """The annotation rows of the annotations table, without the header row."""
+    return (
+        page.get_by_role("grid", name="Annotations table")
+        .get_by_role("row")
+        .filter(has=page.get_by_role("gridcell"))
+    )
+
+
+def test_multi_panel_time_series_shows_only_its_signal_annotations(
+    server_setup, page: Page
+):
+    project_id, sample_id = setup_project(page)
+    add_signal_annotations(page, project_id, sample_id)
+
+    expect(page.get_by_test_id("panel-traces").get_by_label("time-zone")).to_have_count(
+        1
+    )
+    ire = table_rows(page).filter(has=page.get_by_role("gridcell", name="IRE"))
+    expect(ire.get_by_role("gridcell", name="Radial profiles, Traces")).to_be_visible()
+    elm = table_rows(page).filter(has=page.get_by_role("gridcell", name="ELM"))
+    expect(
+        elm.get_by_role("gridcell", name="Radial profiles, Spectrogram")
+    ).to_be_visible()
+
+
+def test_multi_panel_table_filters_to_active_panel(server_setup, page: Page):
+    project_id, sample_id = setup_project(page)
+    add_signal_annotations(page, project_id, sample_id)
+    rows = table_rows(page)
+    expect(rows).to_have_count(2)
+
+    page.get_by_test_id("panel-traces").get_by_role("heading", name="Traces").click()
+    switch = page.get_by_role(
+        "switch", name="Show only the annotations of the active panel"
+    )
+    switch.click(force=True)
+    expect(rows).to_have_count(1)
+    expect(rows.get_by_role("gridcell", name="IRE")).to_be_visible()
+    expect(page.get_by_text("Only the active panel (Traces)")).to_be_visible()
+
+    page.get_by_test_id("panel-spectrogram").get_by_role(
+        "heading", name="Spectrogram"
+    ).click()
+    expect(rows).to_have_count(1)
+    expect(rows.get_by_role("gridcell", name="ELM")).to_be_visible()
+
+    page.get_by_test_id("panel-radial").get_by_role(
+        "heading", name="Radial profiles"
+    ).click()
+    expect(rows).to_have_count(2)
+
+    switch.click(force=True)
+    page.get_by_test_id("panel-traces").get_by_role("heading", name="Traces").click()
+    expect(rows).to_have_count(2)

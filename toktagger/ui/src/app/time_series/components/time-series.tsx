@@ -14,12 +14,21 @@ import {
 } from "@/app/utils";
 import { useEffect, useState } from "react";
 import { TimePoint } from "@/app/components/tools/timePoint";
-import { usePanelData, usePlotId } from "@/app/contexts/PanelDataContext";
+import {
+  LEGACY_PANEL_ID,
+  usePanelData,
+  usePlotId,
+} from "@/app/contexts/PanelDataContext";
 import { useFigureHeight } from "@/app/contexts/PanelHeightContext";
 import { Flex, View } from "@adobe/react-spectrum";
 
 export const TimeSeriesView = () => {
-  const { data } = usePanelData();
+  const { data, panel } = usePanelData();
+  // A multi-panel time series panel shows only the annotations of its own signals.
+  const shownSignals =
+    panel.id !== LEGACY_PANEL_ID && panel.kind === "time_series"
+      ? panel.signals
+      : null;
   const figureHeight = useFigureHeight(0.9);
   const plotId = usePlotId("TimesSeriesView");
 
@@ -108,7 +117,7 @@ export const TimeSeriesView = () => {
   return (
     <View width="100%">
       <Flex justifyContent="center" alignItems="center">
-        <TimeSeriesProvider>
+        <TimeSeriesProvider shownSignals={shownSignals}>
           <Flex direction="column" flex gap="size-200">
             <BaseTimeSeriesPlot
               plotId={plotId}

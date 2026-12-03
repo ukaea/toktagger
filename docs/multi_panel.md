@@ -159,10 +159,11 @@ TokTagger rejects a sample that does not have data for each data source of the p
 - The **Annotation Toolbar** shows only the tools of the active panel. For example, a time series panel has time points and time regions, and a spectrogram panel also has bounding boxes and polygons. A video panel shows the video tools.
 - When you go back to a panel, the toolbar selects the last tool that you used in that panel.
 - There is one annotations table below the grid. It shows the annotations of all panels. The **Panel** column shows the panels that show each annotation.
+- To show only the annotations of the active panel in the table, select **Only the active panel** above the table. The switch shows the title of the active panel. When you click a different panel, the table changes. This switch shows only when the page has more than one panel.
 - When you zoom or pan the time axis of a panel, the other time axes move to the same time range. This applies only when **Link the time axes of all panels** is on.
 - Time regions and time points show on all panels that have a time axis, on all tabs.
 - The time range of the linked time axes stays the same when you change the tab.
-- An annotation that has a signal name shows only on the panels for that signal.
+- An annotation that has a signal name shows only on the panels for that signal. For a time series panel, the signal must be one of the `signals` of the panel. An annotation that has no signal name shows on all panels that have a time axis.
 - **Save** saves the annotations of all panels.
 
 ## Limits

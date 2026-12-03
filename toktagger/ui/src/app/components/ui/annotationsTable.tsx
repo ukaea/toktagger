@@ -7,7 +7,7 @@ import {
   TimeSeriesAnnotation,
   TimeSeriesAnnotationType,
 } from "@/types";
-import { ComponentType } from "react";
+import { ComponentType, useState } from "react";
 import {
   ActionButton,
   TableView,
@@ -17,12 +17,15 @@ import {
   Row,
   Cell,
   Flex,
+  Switch,
   Tooltip,
   TooltipTrigger,
 } from "@adobe/react-spectrum";
 import Delete from "@spectrum-icons/workflow/Delete";
 import { useAnnotationTools } from "@/app/contexts/AnnotationToolContext";
+import { LEGACY_PANEL_ID } from "@/app/contexts/PanelDataContext";
 import { useSample } from "@/app/contexts/SampleContext";
+import { useWorkspace } from "@/app/contexts/WorkspaceContext";
 import { convertRawAnnotationsToTimeSeries } from "@/app/utils";
 import {
   BoundingBoxMarker,
@@ -62,18 +65,20 @@ export const TIME_PANEL_KINDS: Panel["kind"][] = [
 
 const panelTitle = (panel: Panel) => panel.title ?? panel.id;
 
-// Mirrors TimeSeriesProvider: only a spectrogram panel binds its annotations to its signal.
+// Mirrors TimeSeriesProvider: a spectrogram panel and a multi-panel time series panel show
+// only the annotations of their own signals, and the annotations of no signal.
 function timePanelsShowing(
   panels: Panel[],
   signalName: string | null | undefined,
 ): Panel[] {
-  return panels.filter(
-    (panel) =>
-      TIME_PANEL_KINDS.includes(panel.kind) &&
-      (panel.kind !== "profile_2d" ||
-        !signalName ||
-        panel.signal === signalName),
-  );
+  return panels.filter((panel) => {
+    if (!TIME_PANEL_KINDS.includes(panel.kind)) return false;
+    if (!signalName) return true;
+    if (panel.kind === "profile_2d") return panel.signal === signalName;
+    if (panel.kind === "time_series" && panel.id !== LEGACY_PANEL_ID)
+      return panel.signals.includes(signalName);
+    return true;
+  });
 }
 
 function describePanels(shown: Panel[], candidates: Panel[]): string {
@@ -109,14 +114,26 @@ const AnnotationRowActions = ({ raw }: { raw: Annotation }) => {
 export const AnnotationsTable = ({ panels }: { panels: Panel[] }) => {
   const { annotations } = useSample();
   const { categories } = useAnnotationTools();
+  const { activePanelId } = useWorkspace();
+  const [activePanelOnly, setActivePanelOnly] = useState(false);
   const showPanels = panels.length > 1;
   const timePanels = panels.filter((panel) =>
     TIME_PANEL_KINDS.includes(panel.kind),
   );
+  const activePanel = panels.find((panel) => panel.id === activePanelId);
+  // The filter applies only when there is more than one panel to choose from.
+  const filterByActivePanel = showPanels && activePanelOnly;
 
   const entries: TableEntry[] = annotations.flatMap((raw) => {
     const annotation = convertRawAnnotationsToTimeSeries(raw);
     if (!annotation) return [];
+    const shown = timePanelsShowing(panels, annotation.signal_name);
+    if (
+      filterByActivePanel &&
+      !shown.some((panel) => panel.id === activePanelId)
+    ) {
+      return [];
+    }
     return [
       {
         id: annotation.id,
@@ -126,10 +143,7 @@ export const AnnotationsTable = ({ panels }: { panels: Panel[] }) => {
         color:
           categories.get(`${annotation.type}_${annotation.label}`)?.color ??
           "black",
-        panels: describePanels(
-          timePanelsShowing(panels, annotation.signal_name),
-          timePanels,
-        ),
+        panels: describePanels(shown, timePanels),
         marker: MARKER_ICONS[annotation.type],
       },
     ];
@@ -172,6 +186,19 @@ export const AnnotationsTable = ({ panels }: { panels: Panel[] }) => {
       <Flex justifyContent="center" marginBottom="size-200">
         <h1 className="text-xl font-bold">Annotations</h1>
       </Flex>
+      {showPanels && (
+        <Flex justifyContent="end" marginBottom="size-100">
+          <Switch
+            isSelected={activePanelOnly}
+            onChange={setActivePanelOnly}
+            aria-label="Show only the annotations of the active panel"
+          >
+            {activePanel
+              ? `Only the active panel (${panelTitle(activePanel)})`
+              : "Only the active panel"}
+          </Switch>
+        </Flex>
+      )}
       <TableView
         aria-label="Annotations table"
         width="100%"
