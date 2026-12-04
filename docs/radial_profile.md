@@ -28,7 +28,7 @@ The time plot controls the time window. Zoom or pan the time plot to change the 
 
 4. Set the **Radial Range Labels** for the radial ranges.
 
-Do not set **Min Time Step** for this task. TokTagger does not interpolate 2D signals, but it does interpolate 1D signals.
+Do not set **Min Time Step** for this task. If you set it, the `uda`, `sal` and `fair_mast` loaders interpolate 2D signals onto a regular time base when the mean time step of the signal is smaller than **Min Time Step**. Interpolation adds time slices that the diagnostic did not measure.
 
 ## Display
 

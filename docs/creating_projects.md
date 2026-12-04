@@ -38,7 +38,7 @@ A project defines the annotation task, data source, and labeling configuration f
 4. (Optional) Configure time windows for time-series data:
     - **Time Min**: Start time in seconds (e.g., -0.1)
     - **Time Max**: End time in seconds (e.g., 0.8)
-    - **Min Time Step**: Minimum time resolution (e.g., 0.0001) - signals will be resampled to this resolution if they are at higher resolution. This can help with loading performance.
+    - **Min Time Step**: Minimum time resolution (e.g., 0.0001) - signals will be resampled to this resolution if they are at higher resolution. This applies to 1D and 2D signals. This can help with loading performance. Do not set this for `radial-profile` projects (see [Radial Profile](radial_profile.md)).
 
 5. (Optional) Configure label options for your task type. Default labels are provided for:
     - **Shot-level labels** - these are labels which apply to the entire shot (e.g., "Disrupted", "ELM-free")

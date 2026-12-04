@@ -12,6 +12,9 @@ The 2D profile labelling interface is designed for interactive annotation and an
 
 The 2D profile view displays diagnostic data as a heatmap with time on the horizontal axis and a spatial dimension (e.g., frequency, radius, or position) on the vertical axis. An integrated time series plot below the heatmap shows the sum of values across the spatial dimension, helping identify temporal patterns and events.
 
+!!! note "Min Time Step"
+    If you set **Min Time Step** on the project, the `uda`, `sal` and `fair_mast` loaders interpolate 2D signals onto a regular time base when the mean time step of the signal is smaller than **Min Time Step**. This decreases the size of the data. Leave **Min Time Step** empty to show the 2D signal at its original time slices.
+
 ## Interface Components
 
 ### Plot Area

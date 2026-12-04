@@ -331,11 +331,29 @@ def test_uda_loader_combines_signal_types(monkeypatch, signal_names, expected_ty
         sample, params=DataParams(name="identity"), min_time_step=0.05
     )
     assert type(data) is expected_type
-    if "TE" in signal_names:
-        # 2D profiles keep their original time slices, never interpolated
-        assert len(data.values["TE"].time) == 11
-    if "ip" in signal_names:
-        assert len(data.values["ip"].time) == 2
+    for name in signal_names:
+        assert len(data.values[name].time) == 2
+    data_loaders._get_uda_signal.cache_clear()
+
+
+def test_uda_loader_keeps_profile_time_slices_without_min_time_step(monkeypatch):
+    data_loaders._get_uda_signal.cache_clear()
+    monkeypatch.setattr(
+        data_loaders.xr,
+        "open_dataset",
+        lambda path, **kwargs: _fake_uda_dataset(path.split("//")[1].split(":")[0]),
+    )
+    sample = Sample(
+        shot_id=1,
+        data=ShotData(protocol="uda", signal_names=["TE", "ip"]),
+        _id="test",
+        project_id="test",
+        validated_annotations=False,
+    )
+    data = data_loaders.UDADataLoader().get_sample(
+        sample, params=DataParams(name="identity"), min_time_step=None
+    )
+    assert len(data.values["TE"].time) == 11
     data_loaders._get_uda_signal.cache_clear()
 
 
