@@ -8,6 +8,9 @@
 ## [v0.4.1](https://github.com/ukaea/toktagger/releases/tag/v0.4.1) - 2025-12-02
 * Fixed bug with creating admin group and user in Canaille v0.4.3+
 
+## [v0.4.1](https://github.com/ukaea/toktagger/releases/tag/v0.4.1) - 2025-12-02
+* Fixed bug with creating admin group and user in Canaille v0.4.3+
+
 ## [v0.4.0](https://github.com/ukaea/toktagger/releases/tag/v0.4.0) - 2025-10-27
 * Added support for multi-user deployments
 * Added support for OIDC authentication layer
