@@ -339,9 +339,16 @@ def main():
         "radial-profile",
         "uda",
         "sequential",
+        token=token,
+        base_url=args.url,
         min_time_step=None,
     )
-    create_uda_samples(project_id, [30421], signals=["AYC_TE", "AYC_NE", "ip"])
+    create_uda_samples(
+        project_id, 
+        [30421], 
+        token=token,
+        base_url=args.url,
+        signals=["AYC_TE", "AYC_NE", "ip"])
     # ---- Image / UFO demo project ----
     project_id = create_project(
         "Frame Project", "video", "image", "random", token=token, base_url=args.url
