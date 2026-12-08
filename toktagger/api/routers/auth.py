@@ -12,7 +12,7 @@ from toktagger.api.auth.cookies import clear_session_cookies, set_session_cookie
 from toktagger.api.auth.core import create_access_token
 from toktagger.api.auth.dependencies import get_current_user
 from toktagger.api.crud.db import MongoDBClient
-from toktagger.api.schemas.auth import LogoutResponse
+from toktagger.api.schemas.auth import LogoutResponse, Operation
 from toktagger.api.schemas.users import UserOut
 
 logger = logging.getLogger(__name__)
@@ -37,7 +37,7 @@ def _validate_return_to(return_to: str) -> str:
     return return_to
 
 
-@router.get("/login")
+@router.get("/login", tags=[Operation.READ])
 async def login_redirect(
     request: Request,
     return_to: str = DEFAULT_RETURN_TO,
@@ -55,7 +55,7 @@ async def login_redirect(
         return _login_error("idp_unavailable")
 
 
-@router.get("/callback")
+@router.get("/callback", tags=[Operation.CREATE, Operation.UPDATE])
 async def callback(
     request: Request, idp: oidc.IdentityProvider = Depends(oidc.get_idp)
 ):
@@ -98,7 +98,7 @@ async def callback(
     return response
 
 
-@router.get("/me", response_model=UserOut)
+@router.get("/me", response_model=UserOut, tags=[Operation.READ])
 async def get_me(current_user: UserOut = Depends(get_current_user)):
     return current_user
 
@@ -124,7 +124,7 @@ async def _end_session_url(
     return f"{endpoint}?{query}"
 
 
-@router.post("/logout", response_model=LogoutResponse)
+@router.post("/logout", response_model=LogoutResponse, tags=[Operation.DELETE])
 async def logout(
     request: Request,
     response: Response,

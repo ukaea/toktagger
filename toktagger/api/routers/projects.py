@@ -12,6 +12,7 @@ from toktagger.api.auth.dependencies import (
 from toktagger.api.core.data_loaders import LoaderRegistry
 from toktagger.api.crud import utils
 from toktagger.api.crud.db import MongoDBClient
+from toktagger.api.schemas.auth import Operation
 from toktagger.api.schemas.projects import (
     Project,
     ProjectIn,
@@ -34,7 +35,7 @@ router = APIRouter(
     "",
     responses={200: {"description": "Returns a list of available Projects."}},
     operation_id="get_projects",
-    tags=["MCP"],
+    tags=["MCP", Operation.READ],
 )
 async def get_projects(
     request: Request,
@@ -120,7 +121,7 @@ async def get_projects(
     "",
     responses={200: {"description": "Project created successfully."}},
     operation_id="create_project",
-    tags=["MCP"],
+    tags=["MCP", Operation.CREATE],
 )
 async def create_project(
     request: Request,
@@ -179,6 +180,7 @@ async def create_project(
         200: {"description": "Project retrieved successfully."},
         404: {"description": "Project not found with that ID."},
     },
+    tags=[Operation.READ],
 )
 async def get_project(
     request: Request,
@@ -213,7 +215,7 @@ async def get_project(
 @router.put(
     "/{project_id}",
     operation_id="update_project",
-    tags=["MCP"],
+    tags=["MCP", Operation.UPDATE],
     responses={
         200: {"description": "Project updated successfully."},
         404: {"description": "Project not found with that ID."},
@@ -268,6 +270,7 @@ async def update_project(
         200: {"description": "Project deleted successfully."},
         404: {"description": "Project not found with that ID."},
     },
+    tags=[Operation.DELETE],
 )
 async def delete_project(
     request: Request,
@@ -305,6 +308,7 @@ async def delete_project(
     responses={
         200: {"description": "Projects have been successfully deleted."},
     },
+    tags=[Operation.DELETE],
 )
 async def delete_all_projects(
     request: Request,
@@ -333,7 +337,7 @@ async def delete_all_projects(
     "/{project_id}/members",
     response_model=list[ProjectMemberOut],
     operation_id="list_project_members",
-    tags=["MCP"],
+    tags=["MCP", Operation.READ],
 )
 async def list_project_members(
     request: Request,
@@ -374,7 +378,7 @@ async def list_project_members(
     return await utils.get_project_members(request.app.state.db_client, project_id)
 
 
-@router.post("/{project_id}/members", response_model=dict)
+@router.post("/{project_id}/members", response_model=dict, tags=[Operation.CREATE])
 async def add_project_member(
     request: Request,
     body: ProjectMemberCreate,
@@ -414,7 +418,7 @@ async def add_project_member(
     return {"_id": member_id}
 
 
-@router.put("/{project_id}/members/{user_id}")
+@router.put("/{project_id}/members/{user_id}", tags=[Operation.UPDATE])
 async def update_project_member(
     request: Request,
     body: ProjectMemberUpdate,
@@ -476,7 +480,7 @@ async def update_project_member(
     await utils.update_project_member(db_client, project_id, user_id, body)
 
 
-@router.delete("/{project_id}/members/{user_id}")
+@router.delete("/{project_id}/members/{user_id}", tags=[Operation.DELETE])
 async def remove_project_member(
     request: Request,
     project_id: str = Path(

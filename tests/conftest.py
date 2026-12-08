@@ -192,7 +192,7 @@ if MCP_ENABLED:
     from fastmcp.client.transports import StreamableHttpTransport
 
     @pytest_asyncio.fixture
-    async def mcp_client(api_server, db_client, admin_user):
+    async def mcp_client(api_server, db_client, admin_user, request):
         api_server.app.state.db_client = db_client
         api_server.app.state.project = None
         api_server.app.state.idp = None
@@ -203,6 +203,7 @@ if MCP_ENABLED:
             name="test MCP client",
             lifetime_seconds=3600,
             purpose="mcp",
+            scope=getattr(request, "param", ["read", "create", "update", "delete"]),
         )
 
         app = api_server._mcp_app.http_app(

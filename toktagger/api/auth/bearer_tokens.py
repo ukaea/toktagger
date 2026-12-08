@@ -5,17 +5,25 @@ import secrets
 import time
 from typing import Literal
 
+from pydantic import ValidationError
+
 from toktagger.api.crud.db import MongoDBClient
 from toktagger.api.schemas import convert_to_objectid
 from toktagger.api.schemas.auth import (
     BearerToken,
     BearerTokenCreated,
     BearerTokenUpdate,
+    Operation,
+    TokenScope,
 )
 
 TOKEN_PREFIX = "tt_"
 HINT_LENGTH = 4
 LAST_USED_RESOLUTION_SECONDS = 60
+
+
+class InsufficientScopeError(Exception):
+    pass
 
 
 def _hash(token: str) -> str:
@@ -32,6 +40,7 @@ async def create_bearer_token(
     name: str,
     lifetime_seconds: float,
     *,
+    scope: TokenScope,
     purpose: Literal["api", "mcp"] = "api",
 ) -> BearerTokenCreated:
     """Store a new token for a user and return it. Only its hash is stored."""
@@ -40,6 +49,7 @@ async def create_bearer_token(
     now = time.time()
     bearer_token = BearerToken(
         purpose=purpose,
+        scope=scope,
         name=name,
         token_hash=_hash(token),
         hint=token[-HINT_LENGTH:],
@@ -74,9 +84,11 @@ async def revoke_bearer_token(
 async def authenticate_bearer_token(
     db_client: MongoDBClient,
     token: str,
+    *,
+    required_operations: frozenset[Operation],
     purpose: Literal["api", "mcp"] | None = "api",
 ) -> str | None:
-    """Return the owner of a valid token; purpose=None accepts either purpose."""
+    """Return the owner of a valid, scoped token; purpose=None accepts either purpose."""
     documents = await db_client.get_filtered_documents(
         "bearer_tokens", {"token_hash": _hash(token)}, limit=1
     )
@@ -84,7 +96,11 @@ async def authenticate_bearer_token(
     if not documents:
         return None
     document = documents[0]
-    bearer_token = BearerToken.model_validate(document)
+    try:
+        bearer_token = BearerToken.model_validate(document)
+    except ValidationError:
+        # Legacy and malformed credentials must not authenticate.
+        return None
     if purpose is not None and bearer_token.purpose != purpose:
         return None
     if bearer_token.expires_at <= now:
@@ -92,6 +108,8 @@ async def authenticate_bearer_token(
             "bearer_tokens", {"_id": document["_id"]}
         )
         return None
+    if not required_operations or not required_operations.issubset(bearer_token.scope):
+        raise InsufficientScopeError
     last_used_at = bearer_token.last_used_at
     # Throttled so that a busy script does not write to the database on every request.
     if last_used_at is None or now - last_used_at >= LAST_USED_RESOLUTION_SECONDS:

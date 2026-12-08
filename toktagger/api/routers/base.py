@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, RedirectResponse
 
 from toktagger.api.crud import utils
+from toktagger.api.schemas.auth import Operation
 from toktagger.api.models import models_dependencies_installed
 
 if models_dependencies_installed():
@@ -47,7 +48,7 @@ def spa_fallback(request: Request, full_path: str):
     return RedirectResponse(url="/", status_code=303)
 
 
-@router.get("/health", operation_id="health_check", tags=["MCP"])
+@router.get("/health", operation_id="health_check", tags=["MCP", Operation.READ])
 async def health_check(request: Request) -> dict:
     """
     Check the server is running correctly, identifying which optional features
