@@ -37,7 +37,7 @@ password=<your-password>
 ## FAIR MAST
 This data loader access data from the [FAIR MAST](https://mastapp.site) project.
 
-**Signal names:** Use the `<group>/<variable>` path of the signal in the Level 2 shot file, for example `magnetics/ip`.
+**Signal names:** Use the `<group>/<variable>` path of the signal in the Level 2 shot file, for example `magnetics/ip`. Append a zero-based channel index in brackets to load a single time series. For example, `spectrometer_visible/filter_spectrometer_dalpha_voltage[2]` selects the third D-alpha channel.
 
 ## Image
 This data loader will load PNG or JPEG image files stored locally on your computer. For each sample, it expects a directory named after the sample's shot ID, which contains a series of image files named `<frame_number>.<png/jpeg>`.
