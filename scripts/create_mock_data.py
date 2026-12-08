@@ -5,7 +5,15 @@ from pathlib import Path
 
 import numpy
 import pandas as pd
-from setup import BASE_URL, SetupError, create_local_samples, create_project, get_token
+
+from toktagger.api.config import settings
+from toktagger.api.schemas.annotations import TimePointBatch
+from toktagger.api.schemas.projects import ProjectIn
+from toktagger.api.schemas.samples import SampleIn, TimeSeriesFileData
+from toktagger.client import TokTaggerClient
+from toktagger.client.exceptions import TokTaggerClientError
+
+BASE_URL = f"http://{settings.server.host}:{settings.server.port}"
 
 
 def create_mock_data(base_path: Path, shot_ids: list):
@@ -68,63 +76,65 @@ def main():
     )
     args = parser.parse_args()
 
-    token = get_token()
+    annotated_shot_ids = list(range(1, 201))
+    unannotated_shot_ids = list(range(201, 301))
+    sample_path = Path("data/test/mock_disruptions")
+    local_data_path = Path(__file__).parents[1] / sample_path
 
-    num_samples = 200
-    base_path = Path(__file__).parents[1].joinpath("data", "test", "mock_disruptions")
-    base_path.mkdir(parents=True, exist_ok=True)
-    data, time = create_mock_data(base_path, list(range(1, num_samples + 1)))
+    with TokTaggerClient(base_url=args.url) as client:
+        local_data_path.mkdir(parents=True, exist_ok=True)
+        data, time = create_mock_data(local_data_path, annotated_shot_ids)
+        project = client.create_project(
+            ProjectIn(
+                name="Mock Disruption Project",
+                task="time-series",
+                data_loader="tabular",
+                query_strategy="uncertainty",
+                time_min=-0.1,
+                time_max=time[-1],
+                min_time_step=0.0001,
+            )
+        )
+        project.create_samples(
+            [
+                SampleIn(
+                    shot_id=shot_id,
+                    data=TimeSeriesFileData(
+                        file_name=str(sample_path / f"{shot_id}.parquet"),
+                        type="parquet",
+                        signal_names=["ip"],
+                    ),
+                    annotations=[
+                        TimePointBatch(
+                            label="Disruption",
+                            validated=True,
+                            time=data[shot_id]["annotations"]["disruption"],
+                        )
+                    ],
+                )
+                for shot_id in annotated_shot_ids
+            ]
+        )
 
-    project_id = create_project(
-        "Mock Disruption Project",
-        "time-series",
-        "tabular",
-        "uncertainty",
-        token=token,
-        base_url=args.url,
-        time_max=time[-1],
-    )
-    # Make annotations to add at same time as sample. created_by is left out: the
-    # server records the account this script authenticates as, so the annotations
-    # belong to a real user in the UI.
-    annotations = {
-        shot_id: [
-            {
-                "shot_id": shot_id,
-                "type": "time_point",
-                "validated": True,
-                "label": "Disruption",
-                "time": item["annotations"]["disruption"],
-            }
-        ]
-        for shot_id, item in data.items()
-    }
-    create_local_samples(
-        project_id,
-        list(range(1, num_samples + 1)),
-        token=token,
-        base_url=args.url,
-        base_path="data/test/mock_disruptions",
-        file_type="parquet",
-        annotations=annotations,
-        signals=["ip"],
-    )
-    # Create 100 non-annotated samples
-    create_mock_data(base_path, list(range(num_samples + 1, num_samples + 101)))
-    create_local_samples(
-        project_id,
-        list(range(num_samples + 1, num_samples + 100)),
-        token=token,
-        base_url=args.url,
-        base_path="data/test/mock_disruptions",
-        file_type="parquet",
-        signals=["ip"],
-    )
+        create_mock_data(local_data_path, unannotated_shot_ids)
+        project.create_samples(
+            [
+                SampleIn(
+                    shot_id=shot_id,
+                    data=TimeSeriesFileData(
+                        file_name=str(sample_path / f"{shot_id}.parquet"),
+                        type="parquet",
+                        signal_names=["ip"],
+                    ),
+                )
+                for shot_id in unannotated_shot_ids
+            ]
+        )
 
 
 if __name__ == "__main__":
     try:
         main()
-    except SetupError as exc:
+    except TokTaggerClientError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)

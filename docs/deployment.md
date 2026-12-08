@@ -179,7 +179,7 @@ Set `TOKTAGGER_HOST=localhost` and `KEYCLOAK_HOST=keycloak.localhost`. Caddy the
 
 ## Add test data
 
-To make sure that the stack works, add test data with the setup scripts. The scripts write the data files into the `data/` folder of the repository, and the server must read these files. The file `docker-compose.test.yml` attaches this folder to the `api` container as read-only. Start the stack with the two files:
+To make sure the stack works, use `scripts/setup.py` to register demo projects and samples. The server needs access to the demo files in the repository's `data/` folder. The file `docker-compose.test.yml` mounts this folder in the `api` container as read-only. Start the stack with the two files:
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build
@@ -193,14 +193,19 @@ Then sign in to TokTagger and make an API token (read [User management](user_man
 On a server with a valid certificate:
 
 ```sh
-TOKTAGGER_API_TOKEN=<API token> python scripts/create_mock_data.py --url https://<TOKTAGGER_HOST>
+TOKTAGGER_API_TOKEN="<API token>" python scripts/setup.py --url "https://<TOKTAGGER_HOST>"
 ```
 
-On one machine, Caddy signs the certificate with its own authority, and Python does not trust that authority. Copy the root certificate of Caddy from the container, and give it to Python with `REQUESTS_CA_BUNDLE`:
+If Caddy signs the server certificate with its own CA, copy the root certificate from the container:
 
 ```sh
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt
-REQUESTS_CA_BUNDLE=caddy-root.crt TOKTAGGER_API_TOKEN=<API token> python scripts/create_mock_data.py --url https://localhost
 ```
 
-`scripts/setup.py` uses the same options.
+Tell HTTPX to trust that CA with `SSL_CERT_FILE`. `REQUESTS_CA_BUNDLE` is a Requests setting and does not apply to these scripts:
+
+```sh
+SSL_CERT_FILE=caddy-root.crt TOKTAGGER_API_TOKEN="<API token>" python scripts/setup.py --url https://localhost
+```
+
+To generate a synthetic disruption dataset instead, use `scripts/create_mock_data.py` with the same `--url`, `TOKTAGGER_API_TOKEN`, and (for a local CA) `SSL_CERT_FILE` settings.

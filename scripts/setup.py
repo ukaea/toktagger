@@ -1,238 +1,19 @@
-import os
 import sys
 from argparse import ArgumentParser
 from pathlib import Path
 
-import requests
-
 from toktagger.api.config import settings
+from toktagger.client import TokTaggerClient
+from toktagger.client.exceptions import TokTaggerClientError
+from toktagger.api.schemas.projects import ProjectIn
+from toktagger.api.schemas.samples import SampleIn
+from toktagger.api.schemas.samples import (
+    ShotData,
+    TimeSeriesFileData,
+    ImageFileData,
+)
 
 BASE_URL = f"http://{settings.server.host}:{settings.server.port}"
-
-
-class SetupError(RuntimeError):
-    """Raised when the TokTagger API rejects a setup script request."""
-
-
-def _raise_for_status(response: requests.Response) -> None:
-    if response.ok:
-        return
-
-    try:
-        detail = response.json().get("detail")
-    except (ValueError, AttributeError):
-        detail = None
-
-    if detail:
-        raise SetupError(f"{response.status_code} error from {response.url}: {detail}")
-    response.raise_for_status()
-
-
-def get_token() -> str:
-    token = os.environ.get("TOKTAGGER_API_TOKEN")
-    if not token:
-        raise SetupError(
-            "Set TOKTAGGER_API_TOKEN to an API token. Create one on the TokTagger "
-            "Profile page."
-        )
-    return token
-
-
-def _auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
-
-
-def create_project(
-    name: str,
-    task: str,
-    data_loader: str,
-    query_strategy: str,
-    token: str,
-    base_url: str = BASE_URL,
-    time_min: float = -0.1,
-    time_max: float = 0.8,
-    min_time_step: float = 0.0001,
-) -> str:
-    project = {
-        "name": name,
-        "task": task,
-        "query_strategy": query_strategy,
-        "data_loader": data_loader,
-        "time_min": time_min,
-        "time_max": time_max,
-        "min_time_step": min_time_step,
-    }
-
-    response = requests.post(
-        f"{base_url}/projects",
-        json=project,
-        headers=_auth(token),
-    )
-    _raise_for_status(response)
-    project_id = response.json()["_id"]
-    return project_id
-
-
-def create_uda_samples(
-    project_id: str,
-    shot_ids: list[int],
-    token: str,
-    base_url: str = BASE_URL,
-    signals: list[str] | None = None,
-):
-    samples = []
-    for shot_id in shot_ids:
-        sample = {
-            "project_id": project_id,
-            "shot_id": shot_id,
-            "data": {
-                "signal_names": signals,
-                "protocol": "uda",
-            },
-        }
-        samples.append(sample)
-
-    r = requests.post(
-        f"{base_url}/projects/{project_id}/samples",
-        json=samples,
-        headers=_auth(token),
-    )
-    _raise_for_status(r)
-
-
-def create_sal_samples(
-    project_id: str, shot_ids: list[int], token: str, base_url: str = BASE_URL
-):
-    samples = []
-    for shot_id in shot_ids:
-        sample = {
-            "project_id": project_id,
-            "shot_id": shot_id,
-            "data": {
-                "signal_names": ["ppf/signal/jetppf/magn/ipla"],
-                "protocol": "sal",
-            },
-        }
-        samples.append(sample)
-
-    r = requests.post(
-        f"{base_url}/projects/{project_id}/samples",
-        json=samples,
-        headers=_auth(token),
-    )
-    _raise_for_status(r)
-
-
-def create_fair_mast_samples(
-    project_id: str, shot_ids: list[int], token: str, base_url: str = BASE_URL
-):
-    samples = []
-    for shot_id in shot_ids:
-        sample = {
-            "project_id": project_id,
-            "shot_id": shot_id,
-            "data": {
-                "signal_names": ["magnetics/ip"],
-                "protocol": "fair_mast",
-            },
-        }
-        samples.append(sample)
-
-    r = requests.post(
-        f"{base_url}/projects/{project_id}/samples",
-        json=samples,
-        headers=_auth(token),
-    )
-    _raise_for_status(r)
-
-
-def create_local_samples(
-    project_id: str,
-    shot_ids: list[int],
-    token: str,
-    base_url: str = BASE_URL,
-    base_path: str = ".",
-    file_type: str = "parquet",
-    signals: list[str] | None = None,
-    annotations: list[dict] | None = None,
-):
-    samples = []
-
-    base_path = Path(base_path)
-    for shot_id in shot_ids:
-        file_name = str(base_path / f"{shot_id}.{file_type}")
-        sample = {
-            "shot_id": shot_id,
-            "data": {
-                "file_name": file_name,
-                "type": file_type,
-                "protocol": "file",
-                "signal_names": signals,
-            },
-        }
-        if annotations:
-            sample["annotations"] = annotations[shot_id]
-        samples.append(sample)
-
-    r = requests.post(
-        f"{base_url}/projects/{project_id}/samples",
-        json=samples,
-        headers=_auth(token),
-    )
-    _raise_for_status(r)
-
-
-def create_image_samples(
-    project_id: str,
-    shot_ids: list[int],
-    image_dir: str,
-    token: str,
-    base_url: str = BASE_URL,
-):
-    samples = []
-    for shot_id in shot_ids:
-        samples.append(
-            {
-                "project_id": project_id,
-                "shot_id": int(shot_id),
-                "data": {
-                    "file_name": str(
-                        Path(image_dir) / str(shot_id)
-                    ),  # directory, not a file
-                    "type": "png",  # extension
-                },
-            }
-        )
-
-    r = requests.post(
-        f"{base_url}/projects/{project_id}/samples",
-        json=samples,
-        headers=_auth(token),
-    )
-    _raise_for_status(r)
-
-
-def create_uda_camera_samples(
-    project_id: str, shot_ids: list[int], token: str, base_url: str = BASE_URL
-):
-    samples = []
-    for shot_id in shot_ids:
-        sample = {
-            "project_id": project_id,
-            "shot_id": shot_id,
-            "data": {
-                "signal_names": ["rbb"],
-                "protocol": "uda_camera",
-            },
-        }
-        samples.append(sample)
-
-    r = requests.post(
-        f"{base_url}/projects/{project_id}/samples",
-        json=samples,
-        headers=_auth(token),
-    )
-    _raise_for_status(r)
 
 
 def main():
@@ -251,133 +32,192 @@ def main():
     )
     args = parser.parse_args()
 
-    token = get_token()
-
     base_path = Path(args.base_path)
 
     shot_files = Path("./data/test/summary").glob("*.parquet")
     shot_files = list(shot_files)
     shot_ids = [int(path.stem) for path in shot_files]
 
-    project_id = create_project(
-        "UDA Disruption Project",
-        "time-series",
-        "uda",
-        "sequential",
-        token=token,
-        base_url=args.url,
-    )
-    create_uda_samples(
-        project_id,
-        shot_ids,
-        token=token,
-        base_url=args.url,
-        signals=["ip", "ANE_DENSITY", "/xsx/HCAM/L/7"],
-    )
+    with TokTaggerClient(base_url=args.url) as client:
+        uda_disruption_project = client.create_project(
+            ProjectIn(
+                name="UDA Disruption Project",
+                task="time-series",
+                query_strategy="sequential",
+                data_loader="uda",
+            )
+        )
+        uda_disruption_project.create_samples(
+            [
+                SampleIn(
+                    shot_id=shot_id,
+                    data=ShotData(
+                        protocol="uda",
+                        signal_names=["ip", "ANE_DENSITY", "/xsx/HCAM/L/7"],
+                    ),
+                )
+                for shot_id in shot_ids
+            ]
+        )
 
-    project_id = create_project(
-        "Local ELM Project",
-        "time-series",
-        "tabular",
-        "sequential",
-        token=token,
-        base_url=args.url,
-    )
-    create_local_samples(
-        project_id,
-        shot_ids,
-        token=token,
-        base_url=args.url,
-        base_path=base_path / "summary",
-        file_type="parquet",
-    )
+        local_elm_project = client.create_project(
+            ProjectIn(
+                name="Local ELM Project",
+                task="time-series",
+                query_strategy="sequential",
+                data_loader="tabular",
+            )
+        )
+        local_elm_project.create_samples(
+            [
+                SampleIn(
+                    shot_id=shot_id,
+                    data=TimeSeriesFileData(
+                        file_name=str(base_path / "summary" / f"{shot_id}.parquet"),
+                        protocol="file",
+                        type="parquet",
+                    ),
+                )
+                for shot_id in shot_ids
+            ]
+        )
 
-    shot_files = Path("./data/test/mhd").glob("*.parquet")
-    shot_files = list(shot_files)
-    shot_ids = [int(path.stem) for path in shot_files]
-    project_id = create_project(
-        "Local MHD Project",
-        "profile-2d",
-        "tabular",
-        "random",
-        token=token,
-        base_url=args.url,
-        min_time_step=0.000001,
-    )
-    create_local_samples(
-        project_id,
-        shot_ids,
-        token=token,
-        base_url=args.url,
-        base_path=base_path / "mhd",
-        file_type="parquet",
-        signals=["mirnov", "saddle_0"],
-    )
+        shot_files = Path("./data/test/mhd").glob("*.parquet")
+        shot_files = list(shot_files)
+        shot_ids = [int(path.stem) for path in shot_files]
 
-    project_id = create_project(
-        "UDA MHD Project",
-        "profile-2d",
-        "uda",
-        "sequential",
-        token=token,
-        base_url=args.url,
-        min_time_step=1e-6,
-    )
-    shot_ids = [
-        52583,
-    ]
-    create_uda_samples(
-        project_id,
-        shot_ids,
-        token=token,
-        base_url=args.url,
-        signals=["/XMB/SANX13-01/CH13", "/XMB/SANX13-01/CH14", "/XMB/SANX13-01/CH15"],
-    )
-    # ---- Image / UFO demo project ----
-    project_id = create_project(
-        "Frame Project", "video", "image", "random", token=token, base_url=args.url
-    )
-    create_image_samples(
-        project_id, [10101], Path("./data/test/video/"), token=token, base_url=args.url
-    )
+        local_mhd_project = client.create_project(
+            ProjectIn(
+                name="Local MHD Project",
+                task="profile-2d",
+                query_strategy="random",
+                data_loader="tabular",
+            )
+        )
+        local_mhd_project.create_samples(
+            [
+                SampleIn(
+                    shot_id=shot_id,
+                    data=TimeSeriesFileData(
+                        file_name=str(base_path / "mhd" / f"{shot_id}.parquet"),
+                        protocol="file",
+                        type="parquet",
+                        signal_names=["mirnov", "saddle_0"],
+                    ),
+                )
+                for shot_id in shot_ids
+            ]
+        )
 
-    # JET data
-    project_id = create_project(
-        "SAL Disruption Project",
-        "time-series",
-        "sal",
-        query_strategy="sequential",
-        token=token,
-        base_url=args.url,
-        time_min=38,
-        time_max=None,
-        min_time_step=0.0001,
-    )
-    shot_ids = [87737]
-    create_sal_samples(project_id, shot_ids, token=token, base_url=args.url)
+        uda_mhd_project = client.create_project(
+            ProjectIn(
+                name="UDA MHD Project",
+                task="profile-2d",
+                query_strategy="sequential",
+                data_loader="uda",
+                min_time_step=1e-6,
+            )
+        )
+        uda_mhd_project.create_samples(
+            [
+                SampleIn(
+                    shot_id=52583,
+                    data=ShotData(
+                        protocol="uda",
+                        signal_names=[
+                            "/XMB/SANX13-01/CH13",
+                            "/XMB/SANX13-01/CH14",
+                            "/XMB/SANX13-01/CH15",
+                        ],
+                    ),
+                )
+            ]
+        )
 
-    # FAIR MAST
-    project_id = create_project(
-        "FAIR MAST Project",
-        "time-series",
-        "fair_mast",
-        query_strategy="sequential",
-        token=token,
-        base_url=args.url,
-    )
-    shot_ids = [30421]
-    create_fair_mast_samples(project_id, shot_ids, token=token, base_url=args.url)
+        local_video_project = client.create_project(
+            ProjectIn(
+                name="Frame Project",
+                task="video",
+                query_strategy="random",
+                data_loader="image",
+            )
+        )
+        local_video_project.create_samples(
+            [
+                SampleIn(
+                    shot_id=10101,
+                    data=ImageFileData(
+                        file_name=str(Path("./data/test/video/") / "10101"),
+                        protocol="file",
+                        type="png",
+                    ),
+                )
+            ]
+        )
 
-    shot_ids = [30421]
-    project_id = create_project(
-        "UDA Camera Frame Project",
-        "video",
-        "uda_camera",
-        "random",
-        token=token,
-        base_url=args.url,
-    )
-    create_uda_camera_samples(project_id, shot_ids, token=token, base_url=args.url)
+        # JET data
+        jet_disruption_project = client.create_project(
+            ProjectIn(
+                name="SAL Disruption Project",
+                task="time-series",
+                query_strategy="sequential",
+                data_loader="sal",
+                time_min=38,
+                time_max=None,
+                min_time_step=0.0001,
+            )
+        )
+        jet_disruption_project.create_samples(
+            [
+                SampleIn(
+                    shot_id=87737,
+                    data=ShotData(
+                        protocol="sal",
+                        signal_names=["ppf/signal/jetppf/magn/ipla"],
+                    ),
+                )
+            ]
+        )
+
+        mast_disruption_project = client.create_project(
+            ProjectIn(
+                name="FAIR MAST Project",
+                task="time-series",
+                query_strategy="sequential",
+                data_loader="fair_mast",
+            )
+        )
+        mast_disruption_project.create_samples(
+            [
+                SampleIn(
+                    shot_id=30421,
+                    data=ShotData(
+                        protocol="fair_mast",
+                        signal_names=["magnetics/ip"],
+                    ),
+                )
+            ]
+        )
+
+        mast_video_project = client.create_project(
+            ProjectIn(
+                name="UDA Camera Frame Project",
+                task="video",
+                query_strategy="random",
+                data_loader="uda_camera",
+            )
+        )
+        mast_video_project.create_samples(
+            [
+                SampleIn(
+                    shot_id=30421,
+                    data=ShotData(
+                        protocol="uda_camera",
+                        signal_names=["rbb"],
+                    ),
+                )
+            ]
+        )
 
     print("Projects and samples created successfully.")
 
@@ -385,6 +225,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except SetupError as exc:
+    except TokTaggerClientError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
