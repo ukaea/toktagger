@@ -106,6 +106,7 @@ def main():
                     ),
                     annotations=[
                         TimePointBatch(
+                            shot_id=shot_id,
                             label="Disruption",
                             validated=True,
                             time=data[shot_id]["annotations"]["disruption"],
