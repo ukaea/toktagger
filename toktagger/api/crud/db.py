@@ -27,7 +27,7 @@ CollectionName = typing.Literal[
     "samples",
     "users",
     "project_members",
-    "api_tokens",
+    "bearer_tokens",
     "sessions",
 ]
 
@@ -139,6 +139,14 @@ class MongoDBClient:
             limit=limit,
         )
         return await documents.to_list()
+
+    async def aggregate(
+        self,
+        collection: CollectionName,
+        pipeline: list[dict[str, typing.Any]],
+    ) -> list[dict[str, typing.Any]]:
+        cursor = await self.db[collection].aggregate(pipeline)
+        return await cursor.to_list()
 
     async def delete_document_by_id(
         self,
