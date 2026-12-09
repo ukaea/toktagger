@@ -137,6 +137,14 @@ function readSavedTool(projectId: string): TimeSeriesToolDefinition | null {
 
 const EMPTY_HIDDEN_IDS: ReadonlySet<string> = new Set();
 
+const annotationSignature = (annotation: TimeSeriesAnnotation): string =>
+  JSON.stringify([
+    annotation.type,
+    annotation.label,
+    annotation.signal_name,
+    annotation.points,
+  ]);
+
 export const TimeSeriesProvider = ({
   signalName = null,
   children,
@@ -245,15 +253,43 @@ export const TimeSeriesProvider = ({
 
   const parseRawAnnotations = (
     annotations: Annotation[],
+    previous: TimeSeriesAnnotation[],
   ): TimeSeriesAnnotation[] => {
+    // A save re-fetches every annotation, so match each to its previous id to keep hidden rows hidden
+    const knownIds = new Set(
+      annotations.flatMap((annotation) => {
+        const id = rawAnnotationIds.current.get(annotation);
+        return id ? [id] : [];
+      }),
+    );
+    const idsByDbId = new Map<string, string>();
+    const unsavedIdsBySignature = new Map<string, string[]>();
+    previous.forEach((annotation) => {
+      if (annotation.db_id) {
+        idsByDbId.set(annotation.db_id, annotation.id);
+      } else if (!knownIds.has(annotation.id)) {
+        const signature = annotationSignature(annotation);
+        unsavedIdsBySignature.set(signature, [
+          ...(unsavedIdsBySignature.get(signature) ?? []),
+          annotation.id,
+        ]);
+      }
+    });
+
     const parsedAnnotations: TimeSeriesAnnotation[] = [];
     annotations.forEach((annotation) => {
       const parsedAnnotation = convertRawAnnotationsToTimeSeries(annotation);
       if (!parsedAnnotation) return;
-      parsedAnnotations.push({
-        ...parsedAnnotation,
-        id: rawAnnotationIds.current.get(annotation) ?? parsedAnnotation.id,
-      });
+      const id =
+        rawAnnotationIds.current.get(annotation) ??
+        (parsedAnnotation.db_id
+          ? idsByDbId.get(parsedAnnotation.db_id)
+          : undefined) ??
+        unsavedIdsBySignature
+          .get(annotationSignature(parsedAnnotation))
+          ?.shift() ??
+        parsedAnnotation.id;
+      parsedAnnotations.push({ ...parsedAnnotation, id });
     });
     return parsedAnnotations;
   };
@@ -374,7 +410,7 @@ export const TimeSeriesProvider = ({
 
   useEffect(() => {
     cancelOngoingActionRef.current(); // If the annotations are changed, any ongoing annotations must be cancelled
-    setAnnotations(parseRawAnnotations(rawAnnotations));
+    setAnnotations((previous) => parseRawAnnotations(rawAnnotations, previous));
   }, [parseRawAnnotations, rawAnnotations]);
 
   // Each request restarts the timer; a ref-held timeout would stop the compiler memoising the callers.
@@ -543,7 +579,7 @@ export const TimeSeriesProvider = ({
 
     const updated_state: TimeSeriesAnnotation[] = annotations.map(
       (annotation) => {
-        if (ids.includes(annotation.id) && !isAnnotationHidden(annotation)) {
+        if (ids.includes(annotation.id)) {
           return { ...annotation, selected: true };
         }
         return { ...annotation, selected: false };

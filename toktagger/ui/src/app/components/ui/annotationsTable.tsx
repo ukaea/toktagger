@@ -77,6 +77,8 @@ const Dimmed = ({ dim, children }: { dim: boolean; children: ReactNode }) => (
 const toCategoryId = (type: TimeSeriesAnnotationType, label: string) =>
   `${type}_${label}`;
 
+const EMPTY_SELECTION: ReadonlySet<string> = new Set();
+
 // Separate component because Spectrum caches rows by item, so editMode must be read here to stay fresh
 const AnnotationRowActions = ({
   annotation,
@@ -118,10 +120,21 @@ const AnnotationRowActions = ({
 export const AnnotationsTable = () => {
   const { annotations, categories, editMode, hiddenIds, visibleAnnotations } =
     useTimeSeriesState();
-  const { setAnnotationsHidden, showAllAnnotations, removeAnnotations } =
-    useTimeSeriesActions();
+  const {
+    selectAnnotations,
+    setFocusXRange,
+    setAnnotationsHidden,
+    showAllAnnotations,
+    removeAnnotations,
+  } = useTimeSeriesActions();
   const [sortDescriptor, setSortDescriptor] = useState<SortDescriptor>();
-  const [selection, setSelection] = useState<Selection>(new Set());
+  // Keyed by editMode so the table selection clears with the plot's when the mode changes
+  const [selectionState, setSelectionState] = useState<{
+    editMode: boolean;
+    ids: ReadonlySet<string>;
+  }>({ editMode, ids: EMPTY_SELECTION });
+  const tableSelection =
+    selectionState.editMode === editMode ? selectionState.ids : EMPTY_SELECTION;
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const entries: TableEntry[] = annotations.map((annotation) => ({
@@ -140,7 +153,7 @@ export const AnnotationsTable = () => {
     hidden: hiddenIds.has(annotation.id),
   }));
 
-  const compareEntries = (a: TableEntry, b: TableEntry) => {
+  const compareEntries = (a: TableEntry, b: TableEntry): number => {
     switch (sortDescriptor?.column) {
       case "label":
         return a.category.label.localeCompare(b.category.label);
@@ -162,7 +175,7 @@ export const AnnotationsTable = () => {
 
   // Only values that some annotation in this sample has
   const typeOptions = new Map<string, SelectOption>();
-  const categoryOptions = new Map<string, SelectOption>();
+  const labelOptions = new Map<string, SelectOption>();
   const creatorOptions = new Map<string, SelectOption>();
   entries.forEach(({ annotation, category, createdBy }) => {
     typeOptions.set(annotation.type, {
@@ -170,7 +183,7 @@ export const AnnotationsTable = () => {
       label: annotation.type,
     });
     const categoryId = toCategoryId(annotation.type, category.label);
-    categoryOptions.set(categoryId, {
+    labelOptions.set(categoryId, {
       key: categoryId,
       label: `${category.label} (${annotation.type})`,
     });
@@ -180,16 +193,52 @@ export const AnnotationsTable = () => {
     });
   });
 
-  // Ids of deleted annotations, or from another sample, are dropped from the selection
-  const selectedEntries =
-    selection === "all"
-      ? entries
-      : entries.filter((entry) => selection.has(entry.id));
+  // In Edit mode the plot owns the selection of visible annotations, so rows and shapes highlight together
+  const selectedEntries = entries.filter((entry) =>
+    editMode && !entry.hidden
+      ? entry.annotation.selected
+      : tableSelection.has(entry.id),
+  );
   const selectedIds = selectedEntries.map((entry) => entry.id);
   const selectedHiddenCount = selectedEntries.filter(
     (entry) => entry.hidden,
   ).length;
   const selectedVisibleCount = selectedEntries.length - selectedHiddenCount;
+
+  const applySelection = (ids: ReadonlySet<string>) => {
+    const added = entries.filter(
+      (entry) =>
+        ids.has(entry.id) && !entry.hidden && !selectedIds.includes(entry.id),
+    );
+    setSelectionState({ editMode, ids });
+    selectAnnotations(
+      entries
+        .filter((entry) => ids.has(entry.id) && !entry.hidden)
+        .map((entry) => entry.id),
+    );
+    // Centre the plot on the rows just added, so a click goes to that annotation
+    const xs = added.flatMap((entry) =>
+      entry.annotation.points.map((point) => point.x),
+    );
+    if (xs.length > 0) setFocusXRange([Math.min(...xs), Math.max(...xs)]);
+  };
+
+  const onSelectionChange = (keys: Selection) =>
+    applySelection(
+      keys === "all"
+        ? new Set(entries.map((entry) => entry.id))
+        : new Set([...keys].map(String)),
+    );
+
+  const hideSelected = () => {
+    setAnnotationsHidden(selectedIds, true);
+    setSelectionState({ editMode, ids: new Set(selectedIds) });
+  };
+
+  const showSelected = () => {
+    setAnnotationsHidden(selectedIds, false);
+    selectAnnotations(selectedIds);
+  };
 
   const selectMatching = (key: string) => {
     const separator = key.indexOf(":");
@@ -199,7 +248,7 @@ export const AnnotationsTable = () => {
       switch (field) {
         case "type":
           return annotation.type === value;
-        case "category":
+        case "label":
           return toCategoryId(annotation.type, category.label) === value;
         case "created_by":
           return annotation.created_by === value;
@@ -207,7 +256,7 @@ export const AnnotationsTable = () => {
           return false;
       }
     });
-    setSelection(
+    applySelection(
       new Set([...selectedIds, ...matches.map((entry) => entry.id)]),
     );
   };
@@ -228,8 +277,8 @@ export const AnnotationsTable = () => {
               ))}
             </Section>
             <Section title="Class Label">
-              {[...categoryOptions.values()].map((option) => (
-                <Item key={`category:${option.key}`}>{option.label}</Item>
+              {[...labelOptions.values()].map((option) => (
+                <Item key={`label:${option.key}`}>{option.label}</Item>
               ))}
             </Section>
             <Section title="Created By">
@@ -241,21 +290,21 @@ export const AnnotationsTable = () => {
         </MenuTrigger>
         <ActionButton
           isDisabled={selectedEntries.length === 0}
-          onPress={() => setSelection(new Set())}
+          onPress={() => applySelection(EMPTY_SELECTION)}
         >
           Clear selection
         </ActionButton>
         <Divider orientation="vertical" size="S" />
         <ActionButton
           isDisabled={selectedVisibleCount === 0}
-          onPress={() => setAnnotationsHidden(selectedIds, true)}
+          onPress={hideSelected}
         >
           <VisibilityOff />
           <Text>Hide selected</Text>
         </ActionButton>
         <ActionButton
           isDisabled={selectedHiddenCount === 0}
-          onPress={() => setAnnotationsHidden(selectedIds, false)}
+          onPress={showSelected}
         >
           <Visibility />
           <Text>Show selected</Text>
@@ -285,7 +334,7 @@ export const AnnotationsTable = () => {
         onSortChange={setSortDescriptor}
         selectionMode="multiple"
         selectedKeys={selectedIds}
-        onSelectionChange={setSelection}
+        onSelectionChange={onSelectionChange}
       >
         <TableHeader>
           <Column key="marker" width={56} hideHeader>
@@ -341,7 +390,7 @@ export const AnnotationsTable = () => {
             cancelLabel="Cancel"
             onPrimaryAction={() => {
               removeAnnotations(selectedIds);
-              setSelection(new Set());
+              setSelectionState({ editMode, ids: EMPTY_SELECTION });
             }}
           >
             {`This deletes the ${selectedEntries.length} selected annotations.`}

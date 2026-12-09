@@ -10,6 +10,7 @@ import time
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.end_to_end import save_annotations
 from tests.end_to_end.conftest import login_as
 from tests.endpoints import (
     add_project_member,
@@ -968,6 +969,28 @@ def test_annotations_table_sort_and_hide(server_setup, page: Page):
     page.get_by_role("button", name="Show all").click()
     expect(page.get_by_text("Showing 2 of 2")).to_be_visible()
     expect(page.get_by_label("time-zone", exact=True)).to_have_count(1)
+
+
+def test_annotations_table_selection_and_save(server_setup, page: Page):
+    # One "Flat Top" TIME REGION from peak_detection, one unsaved "Disruption" TIME POINT
+    page, project_id, sample_ids = setup_annotations(page, 2)
+    table = page.get_by_role("grid", name="Annotations table")
+    point_row = table.get_by_role("row").filter(has_text="TIME POINT")
+    point_line = page.locator("line.time-point")
+
+    # Selecting a row in Edit mode highlights its annotation on the plot
+    point_row.get_by_role("checkbox").check()
+    expect(point_line).to_have_attribute("opacity", "0.8")
+    point_row.get_by_role("checkbox").uncheck()
+    expect(point_line).to_have_attribute("opacity", "0.5")
+
+    # The new annotation gets a database id on save, and must stay hidden
+    point_row.get_by_role("button", name="Hide annotation").click()
+    expect(page.get_by_text("Showing 1 of 2")).to_be_visible()
+    save_annotations(page, project_id, sample_ids[0])
+    expect(page.get_by_text("Showing 1 of 2")).to_be_visible()
+    expect(page.get_by_label("time-point", exact=True)).to_have_count(0)
+    expect(point_row.get_by_role("button", name="Show annotation")).to_be_visible()
 
 
 def test_annotations_table_delete(server_setup, page: Page):
