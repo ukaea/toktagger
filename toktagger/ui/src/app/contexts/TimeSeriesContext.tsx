@@ -61,6 +61,8 @@ type TimeSeriesState = {
   editMode: boolean;
   canAnnotate: boolean;
   focusXRange: [number, number] | null;
+  // The name the UI shows for an annotation type.
+  toolLabel: (type: TimeSeriesAnnotationType) => string;
 };
 
 const TimeSeriesActionsContext = createContext<TimeSeriesActions | null>(null);
@@ -132,10 +134,13 @@ function readSavedTool(projectId: string): TimeSeriesToolDefinition | null {
 
 export const TimeSeriesProvider = ({
   signalName = null,
+  toolLabels,
   children,
 }: {
   // Binds annotations created here to a signal; null for single-signal views.
   signalName?: string | null;
+  // Display names for types whose stored name misleads in this view.
+  toolLabels?: Partial<Record<TimeSeriesAnnotationType, string>>;
   children: React.ReactNode;
 }) => {
   const {
@@ -534,8 +539,9 @@ export const TimeSeriesProvider = ({
           if (
             annotation.points[0].x > range.x.low &&
             annotation.points[1].x < range.x.high &&
-            annotation.points[1].y > range.y.low &&
-            annotation.points[0].y < range.y.high
+            (!range.y ||
+              (annotation.points[1].y > range.y.low &&
+                annotation.points[0].y < range.y.high))
           ) {
             return { ...annotation, selected: true };
           }
@@ -548,8 +554,8 @@ export const TimeSeriesProvider = ({
               (point) =>
                 point.x >= range.x.low &&
                 point.x <= range.x.high &&
-                point.y >= range.y.low &&
-                point.y <= range.y.high,
+                (!range.y ||
+                  (point.y >= range.y.low && point.y <= range.y.high)),
             );
 
           return {
@@ -622,6 +628,7 @@ export const TimeSeriesProvider = ({
     editMode,
     canAnnotate,
     focusXRange,
+    toolLabel: (type) => toolLabels?.[type] ?? type,
   };
 
   useEffect(() => {

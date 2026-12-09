@@ -212,6 +212,16 @@ export const DataSchema = z.union([
 ]);
 export type Data = z.infer<typeof DataSchema>;
 
+// SampleContext has already validated data against its task's schema; these only narrow the union.
+export const isMultiVariateTimeSeriesData = (
+  data: Data | null,
+): data is MultiVariateTimeSeriesData =>
+  data !== null && !("time" in data) && !("frame" in data);
+
+export const isRadialProfileData = (
+  data: Data | null,
+): data is RadialProfileData => data !== null && "radius" in data;
+
 export const CompositeDataSchema = z.object({
   values: z.record(z.string(), DataSchema),
 });
@@ -574,7 +584,8 @@ export interface SelectionRange {
     low: number;
     high: number;
   };
-  y: {
+  // Unset when the selection spans the x-axis only.
+  y?: {
     low: number;
     high: number;
   };

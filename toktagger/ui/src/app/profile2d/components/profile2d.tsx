@@ -19,7 +19,7 @@ import { AnnotationsTable } from "@/app/components/ui/annotationsTable";
 import "react-contexify/ReactContexify.css";
 import { useSample } from "@/app/contexts/SampleContext";
 import { useElementHeight } from "@/app/hooks/useElementHeight";
-import { useEffect, useState } from "react";
+import { useIsDarkMode } from "@/app/hooks/useIsDarkMode";
 import { View } from "@adobe/react-spectrum";
 
 // The subplot annotations with real y values should be restricted to.
@@ -259,17 +259,7 @@ export const Profile2dView = () => {
   const profileViewParams = viewParams as Profile2DViewParams | null;
   const logScale = profileViewParams?.log_scale ?? false;
 
-  // Tracked as state so the plot restyles live when the OS theme changes.
-  const [isDarkMode, setIsDarkMode] = useState(
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (event: MediaQueryListEvent) =>
-      setIsDarkMode(event.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
+  const isDarkMode = useIsDarkMode();
 
   // Before the plot is built: the compiler won't memoise across a hook, and a rebuilt plot drops mid-draw shapes.
   const { ref: plotAreaRef, height: plotAreaHeight } =

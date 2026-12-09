@@ -1,5 +1,12 @@
 "use client";
-import { createContext, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useMemo,
+  useState,
+} from "react";
 import { RadialProfileData } from "@/types";
 import { arrayMax, arrayMin, getColorMapInterpolator } from "@/app/utils";
 
@@ -11,6 +18,9 @@ type RadialProfileContextType = {
   effectiveTimeWindow: [number, number];
   visibleSlices: number[];
   sliceColor: (time: number) => string;
+  // Index of the slice the user clicked to compare across subplots, if any.
+  highlightedSlice: number | null;
+  toggleHighlightedSlice: (index: number) => void;
 };
 
 const RadialProfileContext = createContext<
@@ -27,33 +37,59 @@ export const RadialProfileProvider = ({
   children: React.ReactNode;
 }) => {
   const [timeWindow, setTimeWindow] = useState<[number, number] | null>(null);
+  const [highlightedSlice, setHighlightedSlice] = useState<number | null>(null);
+  // Rebuilding the radial plot is slow, so it may lag behind a pan or zoom on the time plot.
+  const deferredTimeWindow = useDeferredValue(timeWindow);
 
-  const value = useMemo<RadialProfileContextType>(() => {
+  const toggleHighlightedSlice = useCallback(
+    (index: number) =>
+      setHighlightedSlice((current) => (current === index ? null : index)),
+    [],
+  );
+
+  const { timeRange, sliceColor } = useMemo(() => {
     const timeMin = data.time.length > 0 ? arrayMin(data.time) : 0;
     const timeMax = data.time.length > 0 ? arrayMax(data.time) : 0;
-    const effectiveTimeWindow: [number, number] = timeWindow ?? [
-      timeMin,
-      timeMax,
-    ];
-    const visibleSlices = data.time.flatMap((time, index) =>
-      time >= effectiveTimeWindow[0] && time <= effectiveTimeWindow[1]
-        ? [index]
-        : [],
-    );
     const interpolate = getColorMapInterpolator(colorMap);
     const span = timeMax - timeMin || 1;
-    // Skip the darkest end of the colormap so early slices stay visible on dark backgrounds.
-    const sliceColor = (time: number) =>
-      interpolate(0.1 + (0.9 * (time - timeMin)) / span);
-
+    const timeRange: [number, number] = [timeMin, timeMax];
     return {
+      timeRange,
+      // Skip the darkest end of the colormap so early slices stay visible on dark backgrounds.
+      sliceColor: (time: number) =>
+        interpolate(0.1 + (0.9 * (time - timeMin)) / span),
+    };
+  }, [data.time, colorMap]);
+
+  const { effectiveTimeWindow, visibleSlices } = useMemo(() => {
+    const range = deferredTimeWindow ?? timeRange;
+    return {
+      effectiveTimeWindow: range,
+      visibleSlices: data.time.flatMap((time, index) =>
+        time >= range[0] && time <= range[1] ? [index] : [],
+      ),
+    };
+  }, [data.time, deferredTimeWindow, timeRange]);
+
+  const value = useMemo<RadialProfileContextType>(
+    () => ({
       timeWindow,
       setTimeWindow,
       effectiveTimeWindow,
       visibleSlices,
       sliceColor,
-    };
-  }, [data.time, colorMap, timeWindow]);
+      highlightedSlice,
+      toggleHighlightedSlice,
+    }),
+    [
+      timeWindow,
+      effectiveTimeWindow,
+      visibleSlices,
+      sliceColor,
+      highlightedSlice,
+      toggleHighlightedSlice,
+    ],
+  );
 
   return (
     <RadialProfileContext.Provider value={value}>

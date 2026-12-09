@@ -34,13 +34,15 @@ Do not set **Min Time Step** for this task. If you set it, the `uda`, `sal` and 
 
 The horizontal axis of the radial plot is the second dimension of the profile signals, for example the channel number. Open **Color Map** in the toolbox on the left to change the colours of the time slices.
 
+The strip at the bottom of the time plot has one tick for each time slice. Click a tick to highlight its curve in all radial subplots. The other curves become pale. Click the same tick again to remove the highlight.
+
 ## Annotations
 
 The radial profile interface has three annotation tools:
 
 | Tool | Plot | Data |
 |------|------|------|
-| **BOUNDING BOX** (radial range) | Radial plot | A radius range over a time range |
+| **RADIAL RANGE** | Radial plot | A radius range over a time range |
 | **TIME REGION** | Time plot | A time range |
 | **TIME POINT** | Time plot | One time |
 
@@ -49,7 +51,7 @@ You can use each tool only on its plot. If you try to draw on the incorrect plot
 ### Draw a Radial Range
 
 1. Click the mode button to change to **Edit Mode**.
-2. Click **BOUNDING BOX**, then select a label.
+2. Click **RADIAL RANGE**, then select a label.
 3. Zoom the time plot to the time window that the range must cover.
 4. Hold `Ctrl` and drag across a radial subplot to set the radius range.
 
@@ -68,7 +70,7 @@ The radial plot shows a radial range only when its time range overlaps the time 
 
 ### Storage
 
-TokTagger stores a radial range as a `bounding_box` annotation, where `x` is time and `y` is radius. The `signal_name` of the annotation is empty, because the range applies to all profile signals on the grid.
+TokTagger stores a radial range as a `bounding_box` annotation, where `x` is time and `y` is radius. The annotations table shows its type as **RADIAL RANGE**. The `signal_name` of the annotation is empty, because the range applies to all profile signals on the grid.
 
 ## Navigation
 

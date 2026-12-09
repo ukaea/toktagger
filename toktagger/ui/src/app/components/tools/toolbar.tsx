@@ -140,7 +140,6 @@ export default function ToolBar() {
           <PeakDetectionTool
             project_id={project_id}
             sample_id={sample_id}
-            data={tsData}
           ></PeakDetectionTool>
         ),
       });
@@ -151,7 +150,6 @@ export default function ToolBar() {
           <OutlierDetectionTool
             project_id={project_id}
             sample_id={sample_id}
-            data={tsData}
           ></OutlierDetectionTool>
         ),
       });

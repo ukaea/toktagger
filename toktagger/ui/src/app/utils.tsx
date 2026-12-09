@@ -16,6 +16,7 @@ import {
   ShotDataSchema,
   pickCreatedBy,
 } from "@/types";
+import { PlotRelayoutEvent } from "plotly.js";
 import { v4 as uuidv4 } from "uuid";
 import * as d3 from "d3";
 import { Icon } from "@adobe/react-spectrum";
@@ -76,6 +77,31 @@ export function arrayMin(arr: (number | null)[]): number {
     if (value !== null && value < traceMin) traceMin = value;
   }
   return traceMin;
+}
+
+/**
+ * Reads the new x-axis range from a Plotly relayout event.
+ * Returns "auto" for an autorange, and undefined when the event sets no x range.
+ */
+export function relayoutXRange(
+  event: PlotRelayoutEvent,
+): [number, number] | "auto" | undefined {
+  const start = event["xaxis.range[0]"];
+  const end = event["xaxis.range[1]"];
+  if (typeof start === "number" && typeof end === "number") return [start, end];
+  // Range-slider drags send the whole range array, which PlotRelayoutEvent does not declare.
+  if ("xaxis.range" in event) {
+    const range = event["xaxis.range"];
+    if (
+      Array.isArray(range) &&
+      range.length === 2 &&
+      typeof range[0] === "number" &&
+      typeof range[1] === "number"
+    ) {
+      return [range[0], range[1]];
+    }
+  }
+  return event["xaxis.autorange"] ? "auto" : undefined;
 }
 
 // The raw annotation types the time series view can draw. Must match the types handled

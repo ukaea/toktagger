@@ -19,6 +19,7 @@ import { View } from "@adobe/react-spectrum";
 import { AnnotationsTable } from "@/app/components/ui/annotationsTable";
 import { AnnotationToolbar } from "@/app/components/tools/annotationToolbar";
 import { useElementHeight } from "@/app/hooks/useElementHeight";
+import { useIsDarkMode } from "@/app/hooks/useIsDarkMode";
 
 // The traces are stacked, so each one needs its own share of the height. The
 // plot never renders smaller than this - the column scrolls instead. The
@@ -36,17 +37,7 @@ export const TimeSeriesView = () => {
 
   const viewData = data as MultiVariateTimeSeriesData | null;
 
-  // Tracked as state so the plot restyles live when the OS theme changes.
-  const [isDarkMode, setIsDarkMode] = useState(
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (event: MediaQueryListEvent) =>
-      setIsDarkMode(event.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
+  const isDarkMode = useIsDarkMode();
 
   useEffect(() => {
     if (!viewData) return;
