@@ -3,6 +3,10 @@
 ## Unreleased
 * Added DEFUSE data loader for signals in DEFUSE HDF5 output files
 * Add Samples dialog now finds files whose names end with the shot ID, for example `MASTUno48264.h5`
+* Added radial profile annotation interface for 2D profile diagnostics (for example Thomson scattering)
+
+## [v0.4.1](https://github.com/ukaea/toktagger/releases/tag/v0.4.1) - 2025-12-02
+* Fixed bug with creating admin group and user in Canaille v0.4.3+
 
 ## [v0.4.0](https://github.com/ukaea/toktagger/releases/tag/v0.4.0) - 2025-10-27
 * Added support for multi-user deployments

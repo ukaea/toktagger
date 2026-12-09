@@ -5,6 +5,7 @@ import {
   applyGlobalStyle,
   arrayMax,
   arrayMin,
+  getColorMapInterpolator,
   sumOverFirstAxis,
 } from "@/app/utils";
 import { BaseTimeSeriesPlot } from "@/app/components/plots/base-plot";
@@ -18,9 +19,8 @@ import { AnnotationsTable } from "@/app/components/ui/annotationsTable";
 import "react-contexify/ReactContexify.css";
 import { useSample } from "@/app/contexts/SampleContext";
 import { useElementHeight } from "@/app/hooks/useElementHeight";
-import { useEffect, useState } from "react";
+import { useIsDarkMode } from "@/app/hooks/useIsDarkMode";
 import { View } from "@adobe/react-spectrum";
-import * as d3 from "d3";
 
 // The subplot annotations with real y values should be restricted to.
 const HEATMAP_SUBPLOT = "xy2";
@@ -44,14 +44,6 @@ type ProfileValues = (number | null)[][];
 // An empty profile (signal not loaded) has no min/max, so fall back to a default.
 const finiteOr = (value: number, fallback: number) =>
   Number.isFinite(value) ? value : fallback;
-
-const colorMapInterpolators: Record<string, (value: number) => string> = {
-  Viridis: d3.interpolateViridis,
-  Plasma: d3.interpolatePlasma,
-  Inferno: d3.interpolateInferno,
-  Magma: d3.interpolateMagma,
-  Cividis: d3.interpolateCividis,
-};
 
 // Leaves the lowest values fully transparent so the background shows through.
 const buildColorScale = (
@@ -267,17 +259,7 @@ export const Profile2dView = () => {
   const profileViewParams = viewParams as Profile2DViewParams | null;
   const logScale = profileViewParams?.log_scale ?? false;
 
-  // Tracked as state so the plot restyles live when the OS theme changes.
-  const [isDarkMode, setIsDarkMode] = useState(
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (event: MediaQueryListEvent) =>
-      setIsDarkMode(event.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
+  const isDarkMode = useIsDarkMode();
 
   // Before the plot is built: the compiler won't memoise across a hook, and a rebuilt plot drops mid-draw shapes.
   const { ref: plotAreaRef, height: plotAreaHeight } =
@@ -288,8 +270,7 @@ export const Profile2dView = () => {
       ? (logScale ? createLogScalePlot : createLinearScalePlot)(
           viewData,
           plotProps,
-          colorMapInterpolators[plotProps.colorMap ?? ""] ??
-            d3.interpolateCividis,
+          getColorMapInterpolator(plotProps.colorMap),
         )
       : null;
 

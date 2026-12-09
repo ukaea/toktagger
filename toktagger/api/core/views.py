@@ -5,11 +5,18 @@ from toktagger.api.core.annotators import compute_stft
 from toktagger.api.schemas.data import (
     Data,
     MultiProfile2DData,
+    MultiSignalData,
     MultiVariateTimeSeriesData,
     Profile2DData,
+    RadialProfileData,
     TimeSeriesData,
 )
-from toktagger.api.schemas.views import Profile2DViewParams, ViewParams, ViewType
+from toktagger.api.schemas.views import (
+    Profile2DViewParams,
+    RadialProfileViewParams,
+    ViewParams,
+    ViewType,
+)
 
 
 class IdentityView:
@@ -96,7 +103,53 @@ class Profile2DView:
         return self.convert_profile_to_view(profile_data)
 
 
+class RadialProfileView:
+    def __init__(self, params: RadialProfileViewParams):
+        self.params = params
+
+    def __call__(
+        self, data: MultiSignalData | MultiProfile2DData | MultiVariateTimeSeriesData
+    ) -> RadialProfileData:
+        profiles = {
+            name: value
+            for name, value in data.values.items()
+            if isinstance(value, Profile2DData)
+        }
+        if not profiles:
+            raise RuntimeError("No 2D profile signal found for radial profile view")
+
+        first_name, first_profile = next(iter(profiles.items()))
+        first_shape = np.shape(first_profile.values)
+        if not all(
+            np.shape(profile.values) == first_shape
+            and np.array_equal(profile.time, first_profile.time)
+            and np.array_equal(profile.dim_1, first_profile.dim_1)
+            for profile in profiles.values()
+        ):
+            raise RuntimeError(
+                f"All 2D profiles must have the same time and radius grid as {first_name}"
+            )
+
+        radius = np.broadcast_to(
+            np.array(first_profile.dim_1, dtype=float), first_shape
+        )
+
+        time_series = {
+            name: value
+            for name, value in data.values.items()
+            if isinstance(value, TimeSeriesData)
+        }
+
+        return RadialProfileData(
+            time=first_profile.time,
+            radius=radius.tolist(),
+            profiles={name: profile.values for name, profile in profiles.items()},
+            time_series=time_series,
+        )
+
+
 DATA_VIEWS = {
     ViewType.IDENTITY: IdentityView,
     ViewType.PROFILE_2D: Profile2DView,
+    ViewType.RADIAL_PROFILE: RadialProfileView,
 }
