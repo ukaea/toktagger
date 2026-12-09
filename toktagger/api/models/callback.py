@@ -14,7 +14,7 @@ class ModelProgress(Callback):
         self.eval_metric = eval_metric
         super().__init__()
 
-    def on_train_begin(self):
+    def on_train_begin(self, logs: dict | None = None):
         model_update = ModelUpdate(status="training", progress=0)
         send_model_updates(
             project_id=self.project_id, model_id=self.model_id, updates=model_update
