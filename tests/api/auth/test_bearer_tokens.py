@@ -326,9 +326,7 @@ async def test_mcp_token_cannot_access_untagged_operation(
     )
     assert response.status_code == 401
 
-    response = await client.delete(
-        f"/projects/{setup_db_auth['project_id']}", headers=headers
-    )
+    response = await client.delete("/projects", headers=headers)
     assert response.status_code == 401
 
 
