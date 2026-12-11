@@ -38,6 +38,11 @@ async def test_expected_tools(mcp_client):
         "create_model_predictions",
         "create_project",
         "create_sample_model_predictions",
+        "delete_annotation",
+        "delete_model",
+        "delete_model_predictions",
+        "delete_project",
+        "delete_sample",
         "get_annotator_types",
         "get_data_schema",
         "get_dataloaders",
@@ -76,12 +81,8 @@ async def test_expected_tools(mcp_client):
     ]
 
     for tool in [
-        "delete_project",
         "delete_all_projects",
-        "delete_model",
-        "delete_model_predictions",
-        "remove_sample",
-        "remove_all_samples",
+        "delete_all_samples",
         "delete_all_annotations",
         "delete_sample_annotations",
     ]:

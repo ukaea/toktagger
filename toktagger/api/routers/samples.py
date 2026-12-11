@@ -598,7 +598,7 @@ async def remove_sample(
     )
 
 
-@router.delete("", operation_id="remove_all_samples", tags=[Operation.DELETE])
+@router.delete("", operation_id="delete_all_samples", tags=[Operation.DELETE])
 async def remove_all_samples(
     request: Request,
     project_id: str = Path(
