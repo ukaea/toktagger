@@ -270,7 +270,7 @@ async def update_project(
         200: {"description": "Project deleted successfully."},
         404: {"description": "Project not found with that ID."},
     },
-    tags=[Operation.DELETE],
+    tags=["MCP", Operation.DELETE],
 )
 async def delete_project(
     request: Request,
@@ -278,7 +278,7 @@ async def delete_project(
     current_user: UserOut = Depends(require_project_admin_role),
 ):
     """
-    Permanently delete a project.
+    Permanently delete a project, and all associated samples/annotations.
 
     Parameters
     ----------
@@ -296,7 +296,16 @@ async def delete_project(
 
     Notes
     -----
-    This endpoint is not exposed to the MCP server.
+    This will remove the project and ALL associated data (samples, annotations etc).
+    You MUST confirm with the user that they are aware of this and wish to proceed before using this tool.
+
+    Use When:
+        - You want to delete a project and all associated data
+    Do Not Use When:
+        - You only want to delete the project if it is empty - check first by getting samples/annotations
+    Example User Requests:
+        - "Delete my current project"
+        - "Delete project with ID abc123"
     """
     db_client: MongoDBClient = request.app.state.db_client
     await utils.delete_projects(db_client=db_client, project_id=project_id)

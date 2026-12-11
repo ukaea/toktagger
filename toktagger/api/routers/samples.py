@@ -530,14 +530,14 @@ async def get_sample(
 
 @router.delete(
     "/{sample_id}",
-    operation_id="remove_sample",
+    operation_id="delete_sample",
     responses={
         200: {"description": "Samples has been returned successfully."},
         404: {
             "description": "Sample not found with specified ID within selected project."
         },
     },
-    tags=[Operation.DELETE],
+    tags=["MCP", Operation.DELETE],
 )
 async def remove_sample(
     request: Request,
@@ -569,7 +569,18 @@ async def remove_sample(
 
     Notes
     -----
-    This endpoint is not exposed to the MCP server.
+    This will remove the sample and ALL associated annotations.
+    You MUST confirm with the user that they are aware of this and wish to proceed before using this tool.
+
+    Use When:
+        - You want to delete a sample and all associated annotations
+    Do Not Use When:
+        - You only want to delete the sample if it is empty - check first by getting annotations
+        - You want to delete the whole project - use `delete_project` instead
+        - You want to delete annotations - use `delete_annotation` instead
+    Example User Requests:
+        - "Delete sample with shot ID 10000 and associated annotations"
+        - "Delete any samples which have corrupted data"
     """
     # Remove samples from the project
     # Dont envisage this actually deleting the data stored about these samples
