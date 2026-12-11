@@ -599,11 +599,12 @@ async def remove_annotations(
 
 @router.delete(
     "/samples/{sample_id}/annotations/{annotation_id}",
+    operation_id="delete_annotation",
     responses={
         200: {"description": "Annotation deleted successfully."},
         404: {"description": "Project, Sample or Annotation not found with that ID."},
     },
-    tags=[Operation.DELETE],
+    tags=["MCP", Operation.DELETE],
 )
 async def remove_annotation(
     request: Request,
@@ -615,11 +616,7 @@ async def remove_annotation(
     current_user: UserOut = Depends(require_project_annotator),
 ):
     """
-    Delete a single annotation, whoever created it.
-
-    The batch save (PUT above) carries no "deleted ids" signal and its replace
-    step is scoped to the caller's own annotations, so removing someone else's
-    annotation -- or a model's prediction -- has to be an explicit call.
+    Delete a single annotation by ID, whoever created it.
 
     Parameters
     ----------
@@ -640,7 +637,14 @@ async def remove_annotation(
 
     Notes
     -----
-    This endpoint is not exposed to the MCP server.
+    Use When:
+        - You want to delete a single annotation
+    Do Not Use When:
+        - You do not have explicit permission to delete annotations - ask the user first
+        - You want to edit an existing annotation - use `update_sample_annotations` instead
+    Example User Requests:
+        - "Delete the annotation at t=1.5s"
+        - "Remove the annotation which you just created"
     """
     db_client: MongoDBClient = request.app.state.db_client
     await utils.get_project(db_client=db_client, project_id=project_id)

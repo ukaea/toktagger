@@ -583,14 +583,14 @@ async def test_model_delete_type(models_api_client, db_client, setup_model_db):
     # Check they are not of type 'mock_disruption_cnn'
     assert all(model["type"] != "mock_disruption_cnn" for model in models)
 
-    # Check for models 1 and 2, their file no longer exists
-    assert not config.settings.models.cache_dir.joinpath(
-        f"{setup_model_db['model_id_1']}"
-    ).exists()
+    # Check model 2 file no longer exists (Delete most recent version)
     assert not config.settings.models.cache_dir.joinpath(
         f"{setup_model_db['model_id_2']}"
     ).exists()
-    # And for model 3 and 4 it does still exist
+    # And for models 1, 3 and 4 it does still exist
+    assert config.settings.models.cache_dir.joinpath(
+        f"{setup_model_db['model_id_1']}"
+    ).exists()
     assert config.settings.models.cache_dir.joinpath(
         f"{setup_model_db['model_id_3']}"
     ).exists()

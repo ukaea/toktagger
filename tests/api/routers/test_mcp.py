@@ -78,7 +78,7 @@ async def test_expected_tools(mcp_client):
     for tool in [
         "delete_project",
         "delete_all_projects",
-        "delete_models",
+        "delete_model",
         "delete_model_predictions",
         "remove_sample",
         "remove_all_samples",
