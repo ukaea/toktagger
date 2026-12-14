@@ -3,13 +3,15 @@ Below is a brief outline of the design of the backend API and what each endpoint
 
 ## `/users/me/tokens`
 - **GET**: List the current user's bearer tokens; optionally filter with `purpose=api` or `purpose=mcp`.
-- **POST**: Create a bearer token with `name`, `expires_in_days`, and `purpose` (`api` by default). The raw token is returned only once.
+- **POST**: Create a bearer token with `name`, a required `scope`, `expires_in_days`, and `purpose` (`api` by default). The raw token is returned only once.
 - **DELETE `/users/me/tokens/{token_id}`**: Revoke a token owned by the current user.
 
 Token management requires a browser session. API tokens authenticate REST requests. MCP-purpose tokens authenticate only routes tagged `MCP`, including direct REST calls; other protected routes reject them with HTTP 401. This restriction is enforced centrally in personal-token authentication and preserves existing account and authorization checks. Adding the `MCP` tag grants MCP-token access as well as exposing a tool. MCP tool calls forward the incoming `Authorization` header per request to the in-process FastAPI backend, where normal authentication and authorization run. Shared client headers are not modified. MCP initialization and tool discovery do not currently require authentication.
 REST requests and internal MCP tool requests use the same FastAPI application, sharing exception handlers, middleware, dependency overrides, and application state. The MCP HTTP application is mounted at `/mcp`; its lifespan runs alongside the backend lifespan. Resource lock timeouts return HTTP 409, which MCP reports as a tool error with the same conflict status and detail.
 
-Bearer tokens are stored in the `bearer_tokens` collection; documents without a purpose are treated as `api` tokens.
+Both token purposes require a non-empty `scope` list of `read`, `create`, `update`, or `delete`. Each application API endpoint declares one or more of those tags based on the operations it can perform, not its HTTP method. The token must grant **every** declared operation, even if a particular request doesn't exercise them all. For example, fetching data or the next sample via POST requires `read`; saving a sample's annotations requires `create`, `update`, and `delete` because saving can insert, edit, and remove annotations. Internal lookups and initialization of a newly created record don't require additional grants. Grants do not imply each other. A valid token missing any required scope, or calling a protected route without an operation tag, receives HTTP 403; authentication and role checks still apply. Browser sessions, identity-provider tokens and internal worker credentials are not scoped by these tags.
+
+Bearer tokens are stored in the `bearer_tokens` collection; documents without a purpose are treated as `api` tokens. Existing tokens without `scope` are rejected with HTTP 401 and omitted from token lists. Reissue them from a browser session.
 
 ## `/projects`
 - **GET**: Get a list of all available projects
@@ -19,6 +21,10 @@ Bearer tokens are stored in the `bearer_tokens` collection; documents without a 
 - **GET**: Get a single project using its ID
 - **PUT**: Update a project using its ID
 - **DELETE**: Delete a project using its ID
+
+## `/projects/{project_id}/members`
+- **POST**: Add a member (requires `create`).
+- **PUT `/{user_id}`**: Edit a membership (requires `update` only, even when setting a global admin’s own preferences creates their membership record).
 
 ## `/projects/{project_id}/samples`
 - **GET**: Get info about which samples are being investigated in this project (which pulses etc)
