@@ -34,7 +34,7 @@ from toktagger.api.schemas.data import (
     TimeSeriesData,
 )
 from toktagger.api.schemas.projects import Task
-from toktagger.api.schemas.views import STFTParams
+from toktagger.api.schemas.views import MAX_STFT_OUTPUT_SIZE, STFTParams
 
 
 def binary_runs_to_tuples(arr: np.ndarray) -> list[tuple[int, int]]:
@@ -175,10 +175,24 @@ def _longest_uniform_run(time_steps: np.ndarray, time_step: float) -> slice:
     is_uniform = np.isclose(np.abs(time_steps), time_step, rtol=0.01)
     edges = np.flatnonzero(np.diff(np.r_[0, is_uniform.astype(int), 0]))
     if len(edges) == 0:
-        return slice(None)
+        raise ValueError(
+            f"Cannot compute an STFT: no samples are spaced by the time step {time_step}."
+        )
     run_starts, run_ends = edges[::2], edges[1::2]
     longest = np.argmax(run_ends - run_starts)
     return slice(run_starts[longest], run_ends[longest] + 1)
+
+
+def _clamp_stft_params(params: STFTParams, num_samples: int) -> STFTParams:
+    """Shrink the STFT segment lengths so they fit in ``num_samples``."""
+    nperseg = min(params.nperseg, num_samples)
+    return params.model_copy(
+        update={
+            "nperseg": nperseg,
+            "noverlap": min(params.noverlap, nperseg - 1),
+            "nfft": None if params.nfft is None else max(params.nfft, nperseg),
+        }
+    )
 
 
 def compute_stft(
@@ -194,7 +208,10 @@ def compute_stft(
         )
 
     time_steps = np.diff(time)
-    time_step = np.abs(np.median(time_steps))
+    # Use a real step near the median, because the median of an even count can match no step.
+    time_step = np.abs(
+        time_steps[np.argmin(np.abs(time_steps - np.median(time_steps)))]
+    )
     if time_step == 0:
         raise ValueError(
             "Cannot compute a sample rate: the median time step between samples is zero."
@@ -203,6 +220,18 @@ def compute_stft(
     # The STFT assumes uniform sampling, so drop sections recorded at a different rate.
     uniform = _longest_uniform_run(time_steps, time_step)
     time, values = time[uniform], values[uniform]
+    params = _clamp_stft_params(params, len(values))
+
+    num_segments = (len(values) + params.nperseg) // (
+        params.nperseg - params.noverlap
+    ) + 1
+    num_frequencies = (params.nfft or params.nperseg) // 2 + 1
+    if num_segments * num_frequencies > MAX_STFT_OUTPUT_SIZE:
+        raise ValueError(
+            f"The STFT output would have {num_segments * num_frequencies} values, "
+            f"which is more than the limit of {MAX_STFT_OUTPUT_SIZE}. "
+            "Increase the window size or decrease the overlap or FFT length."
+        )
 
     sample_rate = 1 / time_step
 
@@ -647,7 +676,7 @@ class Profile2DThresholdAnnotator:
         signal = data.values[self.params.signal_name]
 
         if isinstance(signal, TimeSeriesData):
-            dim_1, time, values = compute_stft(signal)
+            dim_1, time, values = compute_stft(signal, self.params.stft)
         elif isinstance(signal, Profile2DData):
             dim_1 = np.array(signal.dim_1)
             time = np.array(signal.time)

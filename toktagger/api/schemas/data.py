@@ -115,6 +115,7 @@ class MultiVariateTimeSeriesData(Data):
 
 
 class Profile2DData(Data):
+    kind: Literal["profile-2d", "spectrogram"] = "profile-2d"
     time: list[float]
     dim_1: list[float]
     values: list[list[float]]
@@ -145,10 +146,6 @@ class Profile2DData(Data):
                 ),
             ),
         )
-
-
-class SpectrogramData(Profile2DData):
-    kind: Literal["spectrogram"] = "spectrogram"
 
 
 class MultiProfile2DData(Data):
@@ -208,12 +205,7 @@ class ImageParams(DataParams):
 
 
 DataResponseType = (
-    Data
-    | ImageData
-    | MultiVariateTimeSeriesData
-    | SpectrogramData
-    | Profile2DData
-    | MultiProfile2DData
+    Data | ImageData | MultiVariateTimeSeriesData | Profile2DData | MultiProfile2DData
 )
 
 DataParamTypes = DataParams | ImageParams

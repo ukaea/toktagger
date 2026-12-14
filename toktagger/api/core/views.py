@@ -7,7 +7,6 @@ from toktagger.api.schemas.data import (
     MultiProfile2DData,
     MultiVariateTimeSeriesData,
     Profile2DData,
-    SpectrogramData,
     TimeSeriesData,
 )
 from toktagger.api.schemas.views import Profile2DViewParams, ViewParams, ViewType
@@ -28,8 +27,8 @@ class Profile2DView:
     def convert_profile_to_view(
         self, data: Profile2DData | TimeSeriesData
     ) -> Profile2DData:
-        is_spectrogram = isinstance(data, TimeSeriesData)
-        if isinstance(data, TimeSeriesData):
+        create_spectrogram = isinstance(data, TimeSeriesData)
+        if create_spectrogram:
             dim_1, time, values = compute_stft(
                 data, self.params.stft
             )  # shape (dim_1, time)
@@ -80,8 +79,8 @@ class Profile2DView:
         ds = ds.sel(dim_1=slice(dim_1_min, dim_1_max))
         ds = ds.clip(values_min, values_max)
 
-        output_type = SpectrogramData if is_spectrogram else Profile2DData
-        return output_type(
+        return Profile2DData(
+            kind="spectrogram" if create_spectrogram else "profile-2d",
             time=ds.time.values.tolist(),
             dim_1=ds.dim_1.values.tolist(),
             values=ds.values.tolist(),

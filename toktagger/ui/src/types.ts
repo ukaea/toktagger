@@ -181,16 +181,13 @@ export type MultiVariateTimeSeriesData = z.infer<
 >;
 
 export const Profile2DDataSchema = z.object({
+  kind: z.enum(["profile-2d", "spectrogram"]).default("profile-2d"),
   time: z.array(z.number()),
   dim_1: z.array(z.number()),
   // Nullable: the API serialises NaN samples in a profile as null.
   values: z.array(z.array(z.number().nullable())),
 });
 export type Profile2DData = z.infer<typeof Profile2DDataSchema>;
-export const SpectrogramDataSchema = Profile2DDataSchema.extend({
-  kind: z.literal("spectrogram"),
-});
-export type SpectrogramData = z.infer<typeof SpectrogramDataSchema>;
 export const ImageDataSchema = z.object({
   frame: z.number(),
   values: z.string(), // base64 PNG
@@ -200,7 +197,6 @@ export type ImageData = z.infer<typeof ImageDataSchema>;
 export const DataSchema = z.union([
   TimeSeriesDataSchema,
   MultiVariateTimeSeriesDataSchema,
-  SpectrogramDataSchema,
   Profile2DDataSchema,
   ImageDataSchema,
 ]);
@@ -399,11 +395,15 @@ export const STFTWindowSchema = z.enum([
 ]);
 export type STFTWindow = z.infer<typeof STFTWindowSchema>;
 
+// Mirrors the backend limits that stop huge STFTs from blocking the API.
+export const MAX_STFT_NPERSEG = 16384;
+export const MAX_STFT_NFFT = 65536;
+
 export const STFTParamsSchema = z.object({
-  nperseg: z.number().int(),
-  noverlap: z.number().int(),
-  window: STFTWindowSchema,
-  nfft: z.number().int().nullable().optional(),
+  nperseg: z.number().int().min(2).max(MAX_STFT_NPERSEG).default(256),
+  noverlap: z.number().int().min(0).default(128),
+  window: STFTWindowSchema.default("hann"),
+  nfft: z.number().int().max(MAX_STFT_NFFT).nullable().default(null),
 });
 export type STFTParams = z.infer<typeof STFTParamsSchema>;
 

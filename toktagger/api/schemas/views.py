@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Literal
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -18,14 +18,19 @@ class STFTWindow(str, Enum):
     BOXCAR = "boxcar"
 
 
+MAX_STFT_NPERSEG = 16384
+MAX_STFT_NFFT = 65536
+MAX_STFT_OUTPUT_SIZE = 20_000_000
+
+
 class STFTParams(BaseModel):
-    nperseg: int = Field(256, ge=2)
+    nperseg: int = Field(256, ge=2, le=MAX_STFT_NPERSEG)
     noverlap: int = Field(128, ge=0)
     window: STFTWindow = STFTWindow.HANN
-    nfft: int | None = None
+    nfft: int | None = Field(None, le=MAX_STFT_NFFT)
 
     @model_validator(mode="after")
-    def check_segment_lengths(self) -> "STFTParams":
+    def check_segment_lengths(self) -> Self:
         if self.noverlap >= self.nperseg:
             raise ValueError("noverlap must be less than nperseg")
         if self.nfft is not None and self.nfft < self.nperseg:

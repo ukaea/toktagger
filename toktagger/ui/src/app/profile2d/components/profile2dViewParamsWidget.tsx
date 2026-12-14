@@ -2,9 +2,11 @@
 import { useSample } from "@/app/contexts/SampleContext";
 import { getSignalNames, shallowEqual } from "@/app/utils";
 import {
+  MAX_STFT_NFFT,
+  MAX_STFT_NPERSEG,
   Profile2DViewParams,
-  SpectrogramDataSchema,
   STFTParams,
+  STFTParamsSchema,
   STFTWindowSchema,
 } from "@/types";
 import {
@@ -17,13 +19,7 @@ import {
 } from "@adobe/react-spectrum";
 import { useEffect, useState } from "react";
 
-// Matches the backend STFTParams defaults.
-const DEFAULT_STFT_PARAMS: STFTParams = {
-  nperseg: 256,
-  noverlap: 128,
-  window: "hann",
-  nfft: null,
-};
+const DEFAULT_STFT_PARAMS: STFTParams = STFTParamsSchema.parse({});
 
 // A stable reference, because NumberField resets the typed text when formatOptions changes identity.
 const FREQUENCY_FORMAT_OPTIONS: Intl.NumberFormatOptions = {
@@ -55,7 +51,8 @@ export function Profile2DViewParamsWidget() {
 
   const signalNames = getSignalNames(sample);
   const firstSignal = signalNames[0];
-  const isSpectrogram = SpectrogramDataSchema.safeParse(data).success;
+  const isSpectrogram =
+    data !== null && "kind" in data && data.kind === "spectrogram";
 
   useEffect(() => {
     if (firstSignal && !selectedSignal) {
@@ -90,7 +87,7 @@ export function Profile2DViewParamsWidget() {
   ]);
 
   const onWindowSizeChange = (nperseg: number) => {
-    if (isNaN(nperseg) || nperseg < 2) return;
+    if (isNaN(nperseg) || nperseg < 2 || nperseg > MAX_STFT_NPERSEG) return;
     // Keep overlap and FFT length valid against the new window size.
     setStft((prev) => ({
       ...prev,
@@ -111,7 +108,9 @@ export function Profile2DViewParamsWidget() {
   const onFftLengthChange = (nfft: number) => {
     setStft((prev) => ({
       ...prev,
-      nfft: isNaN(nfft) ? null : Math.max(nfft, prev.nperseg),
+      nfft: isNaN(nfft)
+        ? null
+        : Math.min(Math.max(nfft, prev.nperseg), MAX_STFT_NFFT),
     }));
   };
 
@@ -153,14 +152,17 @@ export function Profile2DViewParamsWidget() {
           <NumberField
             label="Window size"
             width="100%"
+            description="Number of samples in each FFT segment. A larger window gives finer frequency resolution but coarser time resolution."
             value={stft.nperseg}
             minValue={2}
+            maxValue={MAX_STFT_NPERSEG}
             step={1}
             onChange={onWindowSizeChange}
           />
           <NumberField
             label="Overlap"
             width="100%"
+            description="Number of samples that adjacent segments share. More overlap gives a smoother time axis but takes longer to compute."
             value={stft.noverlap}
             minValue={0}
             maxValue={stft.nperseg - 1}
@@ -170,6 +172,7 @@ export function Profile2DViewParamsWidget() {
           <Picker
             label="Window"
             width="100%"
+            description="Taper applied to each segment to reduce spectral leakage."
             selectedKey={stft.window}
             onSelectionChange={onWindowChange}
           >
@@ -180,16 +183,17 @@ export function Profile2DViewParamsWidget() {
           <NumberField
             label="FFT length"
             width="100%"
-            description="Leave empty to use the window size."
+            description="Length of each FFT. A value larger than the window size pads the segment with zeros to interpolate the frequency axis. Leave empty to use the window size."
             value={stft.nfft ?? NaN}
             minValue={stft.nperseg}
+            maxValue={MAX_STFT_NFFT}
             step={1}
             onChange={onFftLengthChange}
           />
           <NumberField
             label="Min frequency (kHz)"
             width="100%"
-            description="Leave empty for no lower limit."
+            description="Lowest frequency to show. Leave empty for no lower limit."
             value={frequencyMin ?? NaN}
             minValue={0}
             maxValue={frequencyMax}
@@ -199,7 +203,7 @@ export function Profile2DViewParamsWidget() {
           <NumberField
             label="Max frequency (kHz)"
             width="100%"
-            description="Leave empty for no upper limit."
+            description="Highest frequency to show. Leave empty for no upper limit."
             value={frequencyMax ?? NaN}
             minValue={frequencyMin ?? 0}
             formatOptions={FREQUENCY_FORMAT_OPTIONS}

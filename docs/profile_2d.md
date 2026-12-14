@@ -45,6 +45,22 @@ Access view parameters from the toolbar on the left:
 - **Signal Selection**: Choose which diagnostic signal to display when multiple signals are available
 - **Log Scale Toggle**: Switch between linear and logarithmic color scaling for better visualization of different dynamic ranges
 
+#### Spectrogram Parameters
+
+When the signal is a 1D time series, TokTagger shows it as a spectrogram. TokTagger calculates the spectrogram with a short-time Fourier transform (STFT). Use these parameters to change the STFT:
+
+- **Window size**: The number of samples in each FFT segment. The default is 256. The maximum is 16384. A larger window gives better frequency resolution, but worse time resolution.
+- **Overlap**: The number of samples that adjacent segments share. The default is 128. The overlap must be less than the window size. More overlap gives a smoother time axis, but the calculation takes more time.
+- **Window**: The taper function that TokTagger applies to each segment. Use it to decrease spectral leakage. The options are `hann` (default), `hamming`, `blackman` and `boxcar`.
+- **FFT length**: The length of each FFT. The value must be equal to or more than the window size. The maximum is 65536. A larger value adds zeros to each segment and interpolates the frequency axis. Leave it empty to use the window size.
+- **Min frequency (kHz)** and **Max frequency (kHz)**: Show only the frequencies in this range. Leave a field empty to remove that limit.
+
+TokTagger keeps these parameters when you go to the next or the previous sample. The thresholding tool uses the same parameters, so its regions agree with the spectrogram on the screen.
+
+If the signal has sections with different sample rates, TokTagger uses only the longest section with a uniform sample rate. If the window size or the overlap is more than the length of that section, TokTagger decreases them automatically.
+
+If the parameters make a spectrogram that is too large, TokTagger shows an error. To fix the error, increase the window size, or decrease the overlap or the FFT length.
+
 ### Navigation Controls
 
 In the top left of the interface, you'll find navigation controls to move through your dataset:

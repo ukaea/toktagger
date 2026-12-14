@@ -1,8 +1,9 @@
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from toktagger.api.schemas.projects import Task
+from toktagger.api.schemas.views import STFTParams
 
 
 class AnnotatorTypes(str, Enum):
@@ -63,6 +64,7 @@ class Profile2DThresholdParams(AnnotatorParams):
     min_size: int = 150
     line_filter_width: int = 3
     max_polygon_points: int = 30
+    stft: STFTParams = Field(default_factory=STFTParams)
 
 
 AnnotatorParamTypes = (
