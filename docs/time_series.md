@@ -74,8 +74,17 @@ Switching back to view mode clears any selection.
 
 Below the plot, the annotations table lists every annotation on the current sample. Each row shows a marker in the annotation's colour, its class label, its type (time region or time point) and who created it - `manual` for an annotation drawn by hand, or the name of the automated annotator or ML model that created it.
 
-- **Click on a row** to move the plot to that annotation. In Edit mode, this also selects the annotation. Selecting annotations on the plot highlights their rows in the table.
+- **Click on a row** to select it and move the plot to that annotation. Use the checkboxes to select more than one row. In Edit mode, the plot also highlights the selected annotations, and selecting annotations on the plot highlights their rows in the table. Switching mode clears the selection.
+- **Sort**: Click the **Class Label**, **Type** or **Created By** column header to sort the rows. Click it again to reverse the order.
+- **Select**: Open this menu to add all the annotations of one type, class label or creator to the selection. The menu shows only the values that the annotations on the current sample have.
+- **Clear selection**: Remove all rows from the selection.
+- **Hide annotation** (eye icon): Hide that annotation on the plot. The row stays in the table, dimmed. Click the icon again to show the annotation.
+- **Hide selected** / **Show selected**: Hide or show all the selected annotations.
+- **Show all**: Show all the hidden annotations.
 - **Delete annotation** (bin icon): Delete that annotation. Deleting requires Edit mode.
+- **Delete selected**: Delete all the selected annotations, hidden annotations included. A dialog asks you to confirm. Deleting requires Edit mode.
+
+Hiding an annotation changes only what the plot shows. It does not change the saved annotation. The table shows how many annotations are visible (for example, "Showing 3 of 5"). Hidden annotations stay hidden after you save, and show again when you go to a different sample.
 
 ### Sample Information
 

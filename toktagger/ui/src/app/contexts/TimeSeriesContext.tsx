@@ -48,6 +48,9 @@ type TimeSeriesActions = {
   setEditMode: (turnOn: boolean) => void;
   setOngoingAction: (state: boolean) => void;
   setFocusXRange: (range: [number, number] | null) => void;
+  setAnnotationsHidden: (ids: string[], hidden: boolean) => void;
+  showAllAnnotations: () => void;
+  removeAnnotations: (ids: string[]) => void;
 };
 
 type TimeSeriesState = {
@@ -61,6 +64,8 @@ type TimeSeriesState = {
   editMode: boolean;
   canAnnotate: boolean;
   focusXRange: [number, number] | null;
+  hiddenIds: ReadonlySet<string>;
+  visibleAnnotations: TimeSeriesAnnotation[];
 };
 
 const TimeSeriesActionsContext = createContext<TimeSeriesActions | null>(null);
@@ -130,6 +135,16 @@ function readSavedTool(projectId: string): TimeSeriesToolDefinition | null {
   return null;
 }
 
+const EMPTY_HIDDEN_IDS: ReadonlySet<string> = new Set();
+
+const annotationSignature = (annotation: TimeSeriesAnnotation): string =>
+  JSON.stringify([
+    annotation.type,
+    annotation.label,
+    annotation.signal_name,
+    annotation.points,
+  ]);
+
 export const TimeSeriesProvider = ({
   signalName = null,
   children,
@@ -142,12 +157,14 @@ export const TimeSeriesProvider = ({
     annotations: rawAnnotations,
     setAnnotations: setRawAnnotations,
     project,
+    sample,
     canAnnotate,
   } = useSample();
 
   // project is guaranteed non-null here: TimeSeriesProvider is only rendered
   // after SampleView confirms project is loaded.
   const projectId = project?._id ?? "";
+  const sampleId = sample?._id;
   const { user } = useAuth();
 
   const [annotations, setAnnotations] = useState<TimeSeriesAnnotation[]>([]);
@@ -174,6 +191,15 @@ export const TimeSeriesProvider = ({
   );
   const [ongoingAction, setOngoingAction] = useState(false);
   const [focusXRange, setFocusXRange] = useState<[number, number] | null>(null);
+  // Keyed by sample so hidden rows are dropped on navigation without a reset effect
+  const [hiddenIdsState, setHiddenIdsState] = useState<{
+    sampleId: string | undefined;
+    ids: ReadonlySet<string>;
+  }>({ sampleId, ids: EMPTY_HIDDEN_IDS });
+  const hiddenIds =
+    hiddenIdsState.sampleId === sampleId
+      ? hiddenIdsState.ids
+      : EMPTY_HIDDEN_IDS;
 
   // Viewers can't enter edit mode - gated here (rather than only disabling the
   // toolbar button) so the "e" keyboard shortcut is blocked too.
@@ -222,14 +248,48 @@ export const TimeSeriesProvider = ({
   }, [activeTool, projectId, pendingTool]);
 
   const lastSyncCount = useRef<number>(0);
+  // Raw annotations have no id, so keep the id of each one written here stable across re-parses
+  const rawAnnotationIds = useRef(new WeakMap<Annotation, string>());
 
   const parseRawAnnotations = (
     annotations: Annotation[],
+    previous: TimeSeriesAnnotation[],
   ): TimeSeriesAnnotation[] => {
+    // A save re-fetches every annotation, so match each to its previous id to keep hidden rows hidden
+    const knownIds = new Set(
+      annotations.flatMap((annotation) => {
+        const id = rawAnnotationIds.current.get(annotation);
+        return id ? [id] : [];
+      }),
+    );
+    const idsByDbId = new Map<string, string>();
+    const unsavedIdsBySignature = new Map<string, string[]>();
+    previous.forEach((annotation) => {
+      if (annotation.db_id) {
+        idsByDbId.set(annotation.db_id, annotation.id);
+      } else if (!knownIds.has(annotation.id)) {
+        const signature = annotationSignature(annotation);
+        unsavedIdsBySignature.set(signature, [
+          ...(unsavedIdsBySignature.get(signature) ?? []),
+          annotation.id,
+        ]);
+      }
+    });
+
     const parsedAnnotations: TimeSeriesAnnotation[] = [];
     annotations.forEach((annotation) => {
       const parsedAnnotation = convertRawAnnotationsToTimeSeries(annotation);
-      if (parsedAnnotation) parsedAnnotations.push(parsedAnnotation);
+      if (!parsedAnnotation) return;
+      const id =
+        rawAnnotationIds.current.get(annotation) ??
+        (parsedAnnotation.db_id
+          ? idsByDbId.get(parsedAnnotation.db_id)
+          : undefined) ??
+        unsavedIdsBySignature
+          .get(annotationSignature(parsedAnnotation))
+          ?.shift() ??
+        parsedAnnotation.id;
+      parsedAnnotations.push({ ...parsedAnnotation, id });
     });
     return parsedAnnotations;
   };
@@ -265,20 +325,23 @@ export const TimeSeriesProvider = ({
     );
     return [
       ...previous.filter((annotation) => !isTimeSeriesAnnotation(annotation)),
-      ...parseTimeSeriesAnnotations(updated).map((annotation) => {
-        const existing = annotation._id
-          ? stored.get(annotation._id)
-          : undefined;
-        if (!existing) return annotation;
-        return {
-          ...annotation,
-          project_id: existing.project_id,
-          sample_id: existing.sample_id,
-          shot_id: existing.shot_id,
-          timestamp: existing.timestamp,
-          validated: existing.validated,
-          uncertainty: existing.uncertainty,
-        };
+      ...updated.flatMap((annotation) => {
+        const converted = convertTimeSeriesToRawAnnotations(annotation);
+        if (!converted) return [];
+        const existing = converted._id ? stored.get(converted._id) : undefined;
+        const raw: Annotation = existing
+          ? {
+              ...converted,
+              project_id: existing.project_id,
+              sample_id: existing.sample_id,
+              shot_id: existing.shot_id,
+              timestamp: existing.timestamp,
+              validated: existing.validated,
+              uncertainty: existing.uncertainty,
+            }
+          : converted;
+        rawAnnotationIds.current.set(raw, annotation.id);
+        return [raw];
       }),
     ];
   };
@@ -347,7 +410,7 @@ export const TimeSeriesProvider = ({
 
   useEffect(() => {
     cancelOngoingActionRef.current(); // If the annotations are changed, any ongoing annotations must be cancelled
-    setAnnotations(parseRawAnnotations(rawAnnotations));
+    setAnnotations((previous) => parseRawAnnotations(rawAnnotations, previous));
   }, [parseRawAnnotations, rawAnnotations]);
 
   // Each request restarts the timer; a ref-held timeout would stop the compiler memoising the callers.
@@ -483,6 +546,34 @@ export const TimeSeriesProvider = ({
     setUpdateCounter((prev) => (prev + 1) % 100);
   };
 
+  const isAnnotationHidden = (annotation: TimeSeriesAnnotation) =>
+    hiddenIds.has(annotation.id);
+
+  const visibleAnnotations = annotations.filter(
+    (annotation) => !isAnnotationHidden(annotation),
+  );
+
+  const setAnnotationsHidden = (ids: string[], hidden: boolean) => {
+    const next = new Set(hiddenIds);
+    ids.forEach((id) => (hidden ? next.add(id) : next.delete(id)));
+    setHiddenIdsState({ sampleId, ids: next });
+
+    if (hidden) {
+      const changed = new Set(ids);
+      setAnnotations((prev) =>
+        prev.map((annotation) =>
+          annotation.selected && changed.has(annotation.id)
+            ? { ...annotation, selected: false }
+            : annotation,
+        ),
+      );
+    }
+  };
+
+  const showAllAnnotations = () => {
+    setHiddenIdsState({ sampleId, ids: EMPTY_HIDDEN_IDS });
+  };
+
   const selectAnnotations = (ids: string[]) => {
     if (!editMode) return;
 
@@ -511,6 +602,9 @@ export const TimeSeriesProvider = ({
 
     const updated_state: TimeSeriesAnnotation[] = annotations.map(
       (annotation) => {
+        if (isAnnotationHidden(annotation)) {
+          return { ...annotation, selected: false };
+        }
         if (annotation.type === TimeSeriesAnnotationType.TIME_REGION) {
           if (
             annotation.points[0].x > range.x.low &&
@@ -593,6 +687,11 @@ export const TimeSeriesProvider = ({
   const batchDeleteAnnotations = () =>
     deleteAnnotations((annotation) => annotation.selected ?? false);
 
+  const removeAnnotations = (ids: string[]) => {
+    const removed = new Set(ids);
+    deleteAnnotations((annotation) => removed.has(annotation.id));
+  };
+
   const actionsValue: TimeSeriesActions = {
     setAnnotations,
     createAnnotation,
@@ -608,6 +707,9 @@ export const TimeSeriesProvider = ({
     setEditMode,
     setOngoingAction,
     setFocusXRange,
+    setAnnotationsHidden,
+    showAllAnnotations,
+    removeAnnotations,
   };
 
   const stateValue: TimeSeriesState = {
@@ -621,6 +723,8 @@ export const TimeSeriesProvider = ({
     editMode,
     canAnnotate,
     focusXRange,
+    hiddenIds,
+    visibleAnnotations,
   };
 
   useEffect(() => {
