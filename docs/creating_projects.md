@@ -25,6 +25,7 @@ A project defines the annotation task, data source, and labeling configuration f
         - `sal` - Load signals using SAL (for JET data)
         - `fair_mast` - Load signals from the [FAIR-MAST](https://mastapp.site/) data repository
         - `tabular` - Load CSV/TSV/Parquet files from local disk
+        - `defuse` - Load signals from local DEFUSE HDF5 output files
         - `image` - Load images from local PNG / JPEG files
         - `image-array` - Load Numpy arrays as images from local `.npy` or `.npz` files
     - **Signal Names**: The signals to load for each sample in the project, in a comma-separated format. For examples for each data loader, refer to [Data Loaders](data_loaders.md). This field is required for `uda`, `uda_camera`, `sal` and `fair_mast`. It is optional for `tabular` and `image-array`, and does not show for `image`. You can change the signal names later in **Edit Project**. A change updates all samples in the project.

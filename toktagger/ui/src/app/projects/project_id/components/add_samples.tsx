@@ -27,6 +27,7 @@ import {
 } from "@/types";
 import AddCircle from "@spectrum-icons/workflow/AddCircle";
 import { useState, useEffect } from "react";
+import { z } from "zod/v4";
 import * as d3 from "d3";
 import { BACKEND_API_URL, apiFetch } from "@/app/core";
 import NumericalRange, {
@@ -38,6 +39,16 @@ type SampleIn = {
   timestamp: string;
   data?: ShotDataIn | FileData;
 };
+
+// Pydantic writes a single-value Literal as "const" rather than "enum"
+const FileTypeSchema = z.object({
+  properties: z.object({
+    type: z.union([
+      z.object({ enum: z.array(z.string()).min(1) }),
+      z.object({ const: z.string() }),
+    ]),
+  }),
+});
 
 export const AddSamplesEditor = ({
   project,
@@ -66,6 +77,9 @@ export const AddSamplesEditor = ({
   const [shotInputMethod, setShotInputMethod] = useState<string>("range"); // "range" or "file"
   const [shotRange, setShotRange] = useState<NumericalRangeType>();
   const [shotIds, setShotIds] = useState<number[]>([]);
+  const [shotFileNames, setShotFileNames] = useState<Map<number, string>>(
+    new Map(),
+  );
 
   // File Data fields
   const [fileType, setFileType] = useState<string>("parquet");
@@ -78,6 +92,13 @@ export const AddSamplesEditor = ({
 
   // Determine if we should use directories (for image data)
   const useDirectories = dataSchema?.title === "ImageFileData";
+  const isTimeSeriesFile =
+    dataSchema?.title === "TimeSeriesFileData" ||
+    dataSchema?.title === "DefuseFileData";
+  const isFileData =
+    isTimeSeriesFile ||
+    dataSchema?.title === "ImageFileData" ||
+    dataSchema?.title === "ImageArrayFileData";
 
   // Fetch the data schema type from the load registry
   useEffect(() => {
@@ -104,12 +125,26 @@ export const AddSamplesEditor = ({
             return;
           }
 
-          const fileTypes = schema.properties.type.enum;
+          const fileTypeSchema = FileTypeSchema.safeParse(schema);
+          if (!fileTypeSchema.success) {
+            ToastQueue.negative(`No file types found for ${dataLoader}.`, {
+              timeout: 3000,
+            });
+            return;
+          }
+          const fileTypeProperty = fileTypeSchema.data.properties.type;
+          const fileTypes =
+            "enum" in fileTypeProperty
+              ? fileTypeProperty.enum
+              : [fileTypeProperty.const];
           setFileTypes(
-            fileTypes.map((ft: string) => ({
+            fileTypes.map((ft) => ({
               key: ft,
               value: ft.toUpperCase(),
             })),
+          );
+          setFileType((current) =>
+            fileTypes.includes(current) ? current : fileTypes[0],
           );
         } else {
           ToastQueue.negative(`Error fetching data schema for ${dataLoader}.`, {
@@ -198,19 +233,20 @@ export const AddSamplesEditor = ({
         const result = await response.json();
         const fileNames: string[] = result;
 
-        // Extract shot IDs from file names using regex (assuming shot ID is a number in the file name)
-        const extractedShotIds = fileNames
-          .map((fileName) => {
-            const regex = useDirectories
-              ? /^\d+$/
-              : new RegExp(`^\\d+\\.${fileType}$`);
+        // Shot ID is the trailing number of the file name, e.g. MASTUno48264.h5 -> 48264
+        const regex = useDirectories
+          ? /^(\d+)$/
+          : new RegExp(`(\\d+)\\.${fileType}$`);
+        const extractedFileNames = new Map<number, string>();
+        for (const fileName of fileNames) {
+          const match = fileName.split("/").pop()?.match(regex);
+          if (match) {
+            extractedFileNames.set(parseInt(match[1], 10), fileName);
+          }
+        }
 
-            const match = fileName.split("/").pop()?.match(regex);
-            return match ? parseInt(match[0], 10) : null;
-          })
-          .filter((id): id is number => id !== null);
-
-        setShotIds(extractedShotIds);
+        setShotFileNames(extractedFileNames);
+        setShotIds([...extractedFileNames.keys()]);
       } else {
         ToastQueue.negative(`Error fetching files for ${dirPath}.`, {
           timeout: 3000,
@@ -232,16 +268,13 @@ export const AddSamplesEditor = ({
         if (dataSchema?.title === "ShotData") {
           const shotData: ShotDataIn = { protocol: dataLoader };
           return { ...baseSample, data: shotData };
-        } else if (
-          dataSchema?.title === "ImageFileData" ||
-          dataSchema?.title === "ImageArrayFileData" ||
-          dataSchema?.title === "TimeSeriesFileData"
-        ) {
-          // For directories, the "file name" is the directory path with the shot ID
+        } else if (isFileData) {
+          const fileName = shotFileNames.get(shotId);
+          if (fileName === undefined) {
+            throw new Error(`No file found for shot ${shotId}`);
+          }
           const fileData: FileData = {
-            file_name: useDirectories
-              ? `${dirPath}/${shotId}`
-              : `${dirPath}/${shotId}.${fileType}`,
+            file_name: fileName,
             type: fileType,
             protocol: "file",
           };
@@ -286,6 +319,7 @@ export const AddSamplesEditor = ({
 
   useEffect(() => {
     setShotIds([]);
+    setShotFileNames(new Map());
   }, [dataSchema, shotInputMethod]);
 
   return (
@@ -385,9 +419,7 @@ export const AddSamplesEditor = ({
               </Form>
             )}
 
-            {(dataSchema?.title === "ImageFileData" ||
-              dataSchema?.title === "ImageArrayFileData" ||
-              dataSchema?.title === "TimeSeriesFileData") && (
+            {isFileData && (
               <Form maxWidth="size-6000">
                 <ComboBox
                   label="File Type"
@@ -418,10 +450,7 @@ export const AddSamplesEditor = ({
             )}
 
             {/* Display found shot IDs */}
-            {(dataSchema?.title === "ImageFileData" ||
-              dataSchema?.title === "ImageArrayFileData" ||
-              dataSchema?.title === "TimeSeriesFileData") &&
-            shotIds.length > 0 ? (
+            {isFileData && shotIds.length > 0 ? (
               <Text>
                 Found <strong>{shotIds.length}</strong>{" "}
                 {useDirectories ? "directories" : "files"} with shot IDs:{" "}

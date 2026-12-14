@@ -25,6 +25,11 @@ class TimeSeriesFileData(FileData):
     signal_names: list[str] | None = None
 
 
+class DefuseFileData(FileData):
+    type: Literal["h5"]
+    signal_names: list[str] | None = None
+
+
 class ShotData(BaseModel):
     protocol: Literal["uda", "uda_camera", "sal", "fair_mast"]
     signal_names: list[str] = Field(
@@ -33,7 +38,9 @@ class ShotData(BaseModel):
     )
 
 
-DataTypes = TimeSeriesFileData | ImageFileData | ImageArrayFileData | ShotData
+DataTypes = (
+    TimeSeriesFileData | DefuseFileData | ImageFileData | ImageArrayFileData | ShotData
+)
 
 
 class SampleBase(ConfiguredModel):
@@ -59,6 +66,10 @@ class Sample(SampleBase):
     validated_annotations: bool
     id: str = Field(..., alias="_id")
     project_id: str
+
+
+class SampleWithAnnotationCount(Sample):
+    annotation_count: int
 
 
 class SampleUpdate(ConfiguredModel):
