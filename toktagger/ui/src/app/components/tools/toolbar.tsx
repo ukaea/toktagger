@@ -140,7 +140,6 @@ export default function ToolBar() {
           <PeakDetectionTool
             project_id={project_id}
             sample_id={sample_id}
-            data={tsData}
           ></PeakDetectionTool>
         ),
       });
@@ -151,7 +150,6 @@ export default function ToolBar() {
           <OutlierDetectionTool
             project_id={project_id}
             sample_id={sample_id}
-            data={tsData}
           ></OutlierDetectionTool>
         ),
       });
@@ -203,6 +201,13 @@ export default function ToolBar() {
         ),
       });
     }
+  } else if (project.task === TaskType.RadialProfile) {
+    tools.push({
+      name: "Color Map",
+      component: (
+        <ColorMapPicker plotProps={plotProps} setPlotProps={setPlotProps} />
+      ),
+    });
   } else if (data && project.task === TaskType.Video) {
     tools.push({
       name: "Video Tools",

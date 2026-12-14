@@ -5,7 +5,13 @@ import { TimeSeriesProvider } from "@/app/contexts/TimeSeriesContext";
 import { TimeRegion } from "@/app/components/tools/timeRegion";
 import "react-contexify/ReactContexify.css";
 
-import { applyGlobalStyle, arrayMax, arrayMin } from "@/app/utils";
+import {
+  applyGlobalStyle,
+  arrayMax,
+  arrayMin,
+  assignStackedYAxes,
+  buildStackedYAxesLayout,
+} from "@/app/utils";
 import { useEffect, useState } from "react";
 import { TimePoint } from "@/app/components/tools/timePoint";
 import { useSample } from "@/app/contexts/SampleContext";
@@ -13,6 +19,7 @@ import { View } from "@adobe/react-spectrum";
 import { AnnotationsTable } from "@/app/components/ui/annotationsTable";
 import { AnnotationToolbar } from "@/app/components/tools/annotationToolbar";
 import { useElementHeight } from "@/app/hooks/useElementHeight";
+import { useIsDarkMode } from "@/app/hooks/useIsDarkMode";
 
 // The traces are stacked, so each one needs its own share of the height. The
 // plot never renders smaller than this - the column scrolls instead. The
@@ -30,24 +37,12 @@ export const TimeSeriesView = () => {
 
   const viewData = data as MultiVariateTimeSeriesData | null;
 
-  // Tracked as state so the plot restyles live when the OS theme changes.
-  const [isDarkMode, setIsDarkMode] = useState(
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (event: MediaQueryListEvent) =>
-      setIsDarkMode(event.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
+  const isDarkMode = useIsDarkMode();
 
   useEffect(() => {
     if (!viewData) return;
 
-    const numRows = Object.keys(viewData.values).length;
-
-    let plotData: Partial<Plotly.PlotData>[] = Object.entries(
+    const plotData: Partial<Plotly.PlotData>[] = Object.entries(
       viewData.values,
     ).map(([key, value]: [string, TimeSeriesData | null]) => {
       return {
@@ -58,17 +53,7 @@ export const TimeSeriesView = () => {
       };
     });
 
-    const yAxesNames = Array.from(
-      { length: numRows },
-      (_, i) => `y${i === 0 ? "" : i + 1}`,
-    ).reverse();
-
-    // Dynamically generate y-axis titles based on plotData names
-    plotData = plotData.map((trace, index) => ({
-      ...trace,
-      yaxis: yAxesNames[index],
-    }));
-    setPlotData(plotData);
+    setPlotData(assignStackedYAxes(plotData));
   }, [data, viewData]);
 
   // The plot grows into spare height, but never shrinks below what the stacked
@@ -96,35 +81,8 @@ export const TimeSeriesView = () => {
     }
   }
 
-  const numRows = plotData.length;
-  const domainHeight = 1 / numRows;
-  // Dynamically generate y-axis domains based on numRows
-  const yAxisDomains = Array.from({ length: numRows }, (_, i) => {
-    const start = i * domainHeight;
-    const end = (i + 1) * domainHeight;
-    return [start, end];
-  });
-
-  // Build yaxis layout object dynamically
-  const yAxesLayout = yAxisDomains.reduce(
-    (acc, domain, idx) => {
-      const axisNum = idx === 0 ? "" : idx + 1; // yaxis, yaxis2, yaxis3, ...
-      acc[`yaxis${axisNum}`] = {
-        domain,
-        autorange: true,
-        fixedrange: true,
-        title: {
-          text: plotData[numRows - idx - 1].name || "",
-          font: {
-            family: "Courier New, monospace",
-            size: 12,
-            color: "#7f7f7f",
-          },
-        },
-      };
-      return acc;
-    },
-    {} as Record<string, unknown>,
+  const yAxesLayout = buildStackedYAxesLayout(
+    plotData.map((trace) => trace.name ?? ""),
   );
 
   const plotLayout: Partial<Plotly.Layout> = applyGlobalStyle(

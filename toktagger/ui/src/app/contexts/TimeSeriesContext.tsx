@@ -61,6 +61,8 @@ type TimeSeriesState = {
   editMode: boolean;
   canAnnotate: boolean;
   focusXRange: [number, number] | null;
+  // The name the UI shows for an annotation type.
+  toolLabel: (type: TimeSeriesAnnotationType) => string;
 };
 
 const TimeSeriesActionsContext = createContext<TimeSeriesActions | null>(null);
@@ -132,10 +134,13 @@ function readSavedTool(projectId: string): TimeSeriesToolDefinition | null {
 
 export const TimeSeriesProvider = ({
   signalName = null,
+  toolLabels,
   children,
 }: {
   // Binds annotations created here to a signal; null for single-signal views.
   signalName?: string | null;
+  // Display names for types whose stored name misleads in this view.
+  toolLabels?: Partial<Record<TimeSeriesAnnotationType, string>>;
   children: React.ReactNode;
 }) => {
   const {
@@ -178,10 +183,11 @@ export const TimeSeriesProvider = ({
   // Viewers can't enter edit mode - gated here (rather than only disabling the
   // toolbar button) so the "e" keyboard shortcut is blocked too.
   const setEditMode = (update: boolean | ((prev: boolean) => boolean)) => {
-    setEditModeRaw((prev) => {
-      const next = typeof update === "function" ? update(prev) : update;
-      return canAnnotate ? next : false;
-    });
+    const next =
+      canAnnotate && (typeof update === "function" ? update(editMode) : update);
+    // Leaving edit mode commits pending edits now, so a quick Save cannot miss the sync debounce.
+    if (editMode && !next) setSyncCounter((prev) => (prev + 1) % 100);
+    setEditModeRaw(next);
   };
 
   // If the role check resolves to "can't annotate" after edit mode was already on
@@ -533,8 +539,9 @@ export const TimeSeriesProvider = ({
           if (
             annotation.points[0].x > range.x.low &&
             annotation.points[1].x < range.x.high &&
-            annotation.points[1].y > range.y.low &&
-            annotation.points[0].y < range.y.high
+            (!range.y ||
+              (annotation.points[1].y > range.y.low &&
+                annotation.points[0].y < range.y.high))
           ) {
             return { ...annotation, selected: true };
           }
@@ -547,8 +554,8 @@ export const TimeSeriesProvider = ({
               (point) =>
                 point.x >= range.x.low &&
                 point.x <= range.x.high &&
-                point.y >= range.y.low &&
-                point.y <= range.y.high,
+                (!range.y ||
+                  (point.y >= range.y.low && point.y <= range.y.high)),
             );
 
           return {
@@ -621,6 +628,7 @@ export const TimeSeriesProvider = ({
     editMode,
     canAnnotate,
     focusXRange,
+    toolLabel: (type) => toolLabels?.[type] ?? type,
   };
 
   useEffect(() => {

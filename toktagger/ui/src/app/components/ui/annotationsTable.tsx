@@ -76,7 +76,7 @@ const AnnotationRowActions = ({
 };
 
 export const AnnotationsTable = () => {
-  const { annotations, categories } = useTimeSeriesState();
+  const { annotations, categories, toolLabel } = useTimeSeriesState();
   const { selectAnnotations, setFocusXRange } = useTimeSeriesActions();
 
   const entries: TableEntry[] = annotations.map((annotation) => ({
@@ -148,7 +148,7 @@ export const AnnotationsTable = () => {
               <Cell>
                 <span>{item.category.label}</span>
               </Cell>
-              <Cell>{item.annotation.type}</Cell>
+              <Cell>{toolLabel(item.annotation.type)}</Cell>
               <Cell>{displayCreatedBy(item.annotation)}</Cell>
               <Cell>
                 <AnnotationRowActions annotation={item.annotation} />

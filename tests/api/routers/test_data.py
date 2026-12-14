@@ -15,6 +15,7 @@ from toktagger.api.schemas.samples import (
 )
 
 from tests.defuse_files import DEFUSE_TIME, write_defuse_file
+from tests.radial_definitions import RADIAL_CHANNELS, RADIAL_TIME, synthetic_ne
 from toktagger.api.core import data_loaders
 
 
@@ -33,6 +34,28 @@ async def test_get_data(api_client, setup_db):
     # Load data from parquet, check it matches
     df = pd.read_parquet(pathlib.Path(__file__).parents[2].joinpath("10000.parquet"))
     assert data["values"]["Ip"]["values"] == df.Ip.tolist()
+
+
+async def _create_radial_sample(api_client, signal_names: list[str]) -> tuple[str, str]:
+    response = await api_client.post(
+        "/projects",
+        json={
+            "name": "radial",
+            "task": "radial-profile",
+            "query_strategy": "random",
+            "data_loader": "synthetic_radial",
+        },
+    )
+    assert response.status_code == 200
+    project_id = response.json()["_id"]
+    response = await api_client.post(
+        f"/projects/{project_id}/samples",
+        json=[
+            {"shot_id": 1, "data": {"protocol": "uda", "signal_names": signal_names}}
+        ],
+    )
+    assert response.status_code == 200
+    return project_id, response.json()[0]
 
 
 async def _create_defuse_sample(
@@ -68,6 +91,68 @@ async def _create_defuse_sample(
     )
     assert response.status_code == 200, response.text
     return project_id, response.json()[0]
+
+
+@pytest.mark.asyncio
+async def test_get_radial_profile_data(api_client, setup_db):
+    project_id, sample_id = await _create_radial_sample(api_client, ["TE", "NE", "ip"])
+    response = await api_client.post(
+        f"/projects/{project_id}/samples/{sample_id}/data",
+        json={"view": {"name": "radial_profile"}},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert list(data["profiles"]) == ["TE", "NE"]
+    assert len(data["radius"]) == len(data["profiles"]["NE"]) == len(data["time"])
+    assert None in data["profiles"]["TE"][0]
+    assert list(data["time_series"]) == ["ip"]
+
+
+@pytest.mark.asyncio
+async def test_get_radial_profile_data_without_profile(api_client, setup_db):
+    project_id, sample_id = await _create_radial_sample(api_client, ["ip"])
+    response = await api_client.post(
+        f"/projects/{project_id}/samples/{sample_id}/data",
+        json={"view": {"name": "radial_profile"}},
+    )
+    assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_get_radial_profile_data_summary(api_client, setup_db):
+    project_id, sample_id = await _create_radial_sample(api_client, ["TE", "NE", "ip"])
+    response = await api_client.post(
+        f"/projects/{project_id}/samples/{sample_id}/data/summary",
+        json={"view": {"name": "radial_profile"}},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["type"] == "radial-profile"
+    assert data["num_signals"] == 3
+    assert data["time"]["count"] == len(RADIAL_TIME)
+    assert data["radius"]["count"] == len(RADIAL_CHANNELS)
+    assert data["radius"]["min"] == pytest.approx(RADIAL_CHANNELS.min())
+    assert data["radius"]["max"] == pytest.approx(RADIAL_CHANNELS.max())
+    assert list(data["profiles"]) == ["TE", "NE"]
+    ne = synthetic_ne()
+    assert data["profiles"]["NE"]["shape"] == list(ne.shape)
+    assert data["profiles"]["NE"]["mean"] == pytest.approx(numpy.nanmean(ne))
+    assert numpy.isfinite(data["profiles"]["TE"]["mean"])
+    assert list(data["time_series"]) == ["ip"]
+
+
+@pytest.mark.asyncio
+async def test_get_multi_signal_data_summary(api_client, setup_db):
+    project_id, sample_id = await _create_radial_sample(api_client, ["TE", "ip"])
+    response = await api_client.post(
+        f"/projects/{project_id}/samples/{sample_id}/data/summary"
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["type"] == "multi-signal"
+    assert data["num_signals"] == 2
+    assert data["signals"]["TE"]["dim_1"]["count"] == len(RADIAL_CHANNELS)
+    assert data["signals"]["ip"]["values"]["count"] > 0
 
 
 @pytest.mark.asyncio

@@ -56,6 +56,7 @@ export const AnnotationToolbar = () => {
     categories,
     activeAnnotationTool,
     canAnnotate,
+    toolLabel,
   } = useTimeSeriesState();
   const { setEditMode, setAnnotationTool } = useTimeSeriesActions();
   const { project } = useSample();
@@ -171,9 +172,9 @@ export const AnnotationToolbar = () => {
                       });
                     }}
                   >
-                    {info}
+                    {toolLabel(info)}
                   </ToggleButton>
-                  <Tooltip>{`Click to ${toolActive ? "deactivate" : "activate"} ${info} tooling`}</Tooltip>
+                  <Tooltip>{`Click to ${toolActive ? "deactivate" : "activate"} ${toolLabel(info)} tooling`}</Tooltip>
                 </TooltipTrigger>
                 {toolActive && (
                   <Picker

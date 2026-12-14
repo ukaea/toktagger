@@ -69,6 +69,19 @@ class MultiVariateProfile2DDataSummary(DataSummary):
     signals: dict[str, Signal2DSummary]
 
 
+class MultiSignalDataSummary(DataSummary):
+    type: Literal["multi-signal"]
+    signals: dict[str, SignalSummary | Signal2DSummary]
+
+
+class RadialProfileDataSummary(DataSummary):
+    type: Literal["radial-profile"]
+    time: SummaryAxes
+    radius: SummaryAxes
+    profiles: dict[str, Summary2DValues]
+    time_series: dict[str, SignalSummary]
+
+
 class Data(BaseModel):
     pass
 
@@ -114,6 +127,16 @@ class MultiVariateTimeSeriesData(Data):
         )
 
 
+def _summarise_2d_values(values: numpy.ndarray) -> Summary2DValues:
+    return Summary2DValues(
+        shape=values.shape,
+        count=values.size,
+        max=numpy.nanmax(values),
+        min=numpy.nanmin(values),
+        mean=numpy.nanmean(values),
+    )
+
+
 class Profile2DData(Data):
     time: list[float]
     dim_1: list[float]
@@ -136,13 +159,7 @@ class Profile2DData(Data):
                     max=numpy.nanmax(self.dim_1),
                     min=numpy.nanmin(self.dim_1),
                 ),
-                values=Summary2DValues(
-                    shape=values.shape,
-                    count=values.size,
-                    max=numpy.nanmax(values),
-                    min=numpy.nanmin(values),
-                    mean=numpy.nanmean(values),
-                ),
+                values=_summarise_2d_values(values),
             ),
         )
 
@@ -159,6 +176,55 @@ class MultiProfile2DData(Data):
                 signal: profile.summary().signal
                 for signal, profile in self.values.items()
                 if profile
+            },
+        )
+
+
+class MultiSignalData(Data):
+    values: dict[str, TimeSeriesData | Profile2DData | None]
+
+    def summary(self) -> MultiSignalDataSummary:
+        return MultiSignalDataSummary(
+            type="multi-signal",
+            description="Time series and 2D profile signals from one or more diagnostics inside a Tokamak.",
+            num_signals=len(self.values),
+            signals={
+                signal: data.summary().signal
+                for signal, data in self.values.items()
+                if data
+            },
+        )
+
+
+class RadialProfileData(Data):
+    time: list[float]
+    radius: list[list[float | None]]  # [time][channel]
+    profiles: dict[str, list[list[float | None]]]  # name -> [time][channel]
+    time_series: dict[str, TimeSeriesData]
+
+    def summary(self) -> RadialProfileDataSummary:
+        radius = numpy.array(self.radius, dtype=float)
+        return RadialProfileDataSummary(
+            type="radial-profile",
+            description="Radial profiles from one or more diagnostics inside a Tokamak (eg, Thomson scattering). Contains measurements at each radius (channel) for each time slice, plus optional time series signals.",
+            num_signals=len(self.profiles) + len(self.time_series),
+            time=SummaryAxes(
+                count=len(self.time),
+                max=numpy.nanmax(self.time),
+                min=numpy.nanmin(self.time),
+            ),
+            radius=SummaryAxes(
+                count=radius.shape[-1] if radius.size else 0,
+                max=numpy.nanmax(radius),
+                min=numpy.nanmin(radius),
+            ),
+            profiles={
+                name: _summarise_2d_values(numpy.array(values, dtype=float))
+                for name, values in self.profiles.items()
+            },
+            time_series={
+                name: series.summary().signal
+                for name, series in self.time_series.items()
             },
         )
 
@@ -204,7 +270,13 @@ class ImageParams(DataParams):
 
 
 DataResponseType = (
-    Data | ImageData | MultiVariateTimeSeriesData | Profile2DData | MultiProfile2DData
+    Data
+    | ImageData
+    | MultiVariateTimeSeriesData
+    | Profile2DData
+    | MultiProfile2DData
+    | MultiSignalData
+    | RadialProfileData
 )
 
 DataParamTypes = DataParams | ImageParams
@@ -215,4 +287,6 @@ DataSummaryTypes = Union[
     MultiVariateTimeSeriesDataSummary,
     Profile2DDataSummary,
     MultiVariateProfile2DDataSummary,
+    MultiSignalDataSummary,
+    RadialProfileDataSummary,
 ]
