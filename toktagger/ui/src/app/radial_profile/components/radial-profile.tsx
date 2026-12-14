@@ -23,14 +23,13 @@ import {
 import { TimeRegion } from "@/app/components/tools/timeRegion";
 import { TimePoint } from "@/app/components/tools/timePoint";
 import { RadialRange } from "@/app/components/tools/radialRange";
-import { AnnotationToolbar } from "@/app/components/tools/annotationToolbar";
-import { AnnotationsTable } from "@/app/components/ui/annotationsTable";
 import "react-contexify/ReactContexify.css";
 import { useSample } from "@/app/contexts/SampleContext";
-import { useElementHeight } from "@/app/hooks/useElementHeight";
-import { useIsDarkMode } from "@/app/hooks/useIsDarkMode";
+import { usePanelData, usePlotId } from "@/app/contexts/PanelDataContext";
+import { useViewportHeight } from "@/app/contexts/PanelHeightContext";
 import { useCallback, useMemo } from "react";
 import { Flex, View } from "@adobe/react-spectrum";
+import { useIsDarkMode } from "@/app/hooks/useIsDarkMode";
 
 const RADIAL_TOOLS = [TimeSeriesAnnotationType.BOUNDING_BOX];
 const TIME_TOOLS = [
@@ -45,10 +44,6 @@ const DIMMED_SLICE_OPACITY = 0.15;
 // The bottom of the time plot holds a strip marking each profile time slice.
 const SLICE_STRIP_DOMAIN: [number, number] = [0, 0.08];
 const SIGNALS_DOMAIN: [number, number] = [0.12, 1];
-// The plots grow into spare height but never shrink below these - the column scrolls instead.
-const MIN_PROFILE_HEIGHT = 160;
-const MIN_RADIAL_PLOT_HEIGHT = 320;
-const MIN_TIME_PLOT_HEIGHT = 280;
 
 const AXIS_TITLE_FONT = {
   family: "Courier New, monospace",
@@ -94,6 +89,9 @@ const robustMax = (values: number[], quantile = 0.995) => {
 };
 
 const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
+  const viewportHeight = useViewportHeight();
+  const radialPlotId = usePlotId("RadialProfileRadial");
+  const timePlotId = usePlotId("RadialProfileTime");
   const {
     visibleSlices,
     sliceColor,
@@ -102,18 +100,8 @@ const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
     toggleHighlightedSlice,
   } = useRadialProfile();
   const isDarkMode = useIsDarkMode();
-  const { ref: radialAreaRef, height: radialAreaHeight } =
-    useElementHeight<HTMLDivElement>();
-  const { ref: timeAreaRef, height: timeAreaHeight } =
-    useElementHeight<HTMLDivElement>();
 
   const profileNames = useMemo(() => Object.keys(data.profiles), [data]);
-  const minRadialHeight = Math.max(
-    MIN_RADIAL_PLOT_HEIGHT,
-    profileNames.length * MIN_PROFILE_HEIGHT,
-  );
-  const radialHeight = Math.max(radialAreaHeight, minRadialHeight);
-  const timeHeight = Math.max(timeAreaHeight, MIN_TIME_PLOT_HEIGHT);
   // The first profile is on the top row, as in assignStackedYAxes.
   const axisNumber = useCallback(
     (profileIndex: number) =>
@@ -179,7 +167,7 @@ const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
     return applyGlobalStyle(
       {
         autosize: true,
-        height: radialHeight,
+        height: viewportHeight * Math.max(0.5, 0.3 * profileNames.length),
         margin: { t: 30, b: 50 },
         showlegend: false,
         dragmode: "pan",
@@ -195,7 +183,7 @@ const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
       },
       isDarkMode,
     );
-  }, [profileNames, axisNumber, radialRanges, isDarkMode, radialHeight]);
+  }, [profileNames, axisNumber, radialRanges, isDarkMode, viewportHeight]);
 
   const timeData = useMemo<Partial<Plotly.PlotData>[]>(() => {
     const signals = Object.entries(data.time_series).map(
@@ -251,7 +239,7 @@ const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
     return applyGlobalStyle(
       {
         autosize: true,
-        height: timeHeight,
+        height: viewportHeight * 0.4,
         margin: { t: 10 },
         showlegend: false,
         dragmode: "pan",
@@ -276,87 +264,63 @@ const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
       },
       isDarkMode,
     );
-  }, [data, isDarkMode, timeHeight]);
+  }, [data, isDarkMode, viewportHeight]);
 
   return (
     <>
-      <div
-        ref={radialAreaRef}
-        style={{ flex: `3 0 ${minRadialHeight}px`, minHeight: minRadialHeight }}
-      >
-        <BaseTimeSeriesPlot
-          plotId="RadialProfileRadial"
-          ariaLabel="radial-profile"
-          plotConfig={{
-            data: radialData,
-            layout: radialLayout,
-            config: RADIAL_PLOT_CONFIG,
-          }}
-          rescaleOnZoom={false}
-          tools={RADIAL_TOOLS}
-          selection="none"
-          muteHoverWhileDrawing
-        >
-          <RadialRange projection="radius" />
-        </BaseTimeSeriesPlot>
-      </div>
-      <div
-        ref={timeAreaRef}
-        style={{
-          flex: `2 0 ${MIN_TIME_PLOT_HEIGHT}px`,
-          minHeight: MIN_TIME_PLOT_HEIGHT,
+      <BaseTimeSeriesPlot
+        plotId={radialPlotId}
+        ariaLabel="radial-profile"
+        plotConfig={{
+          data: radialData,
+          layout: radialLayout,
+          config: RADIAL_PLOT_CONFIG,
         }}
+        rescaleOnZoom={false}
+        tools={RADIAL_TOOLS}
+        selection="none"
+        muteHoverWhileDrawing
       >
-        <BaseTimeSeriesPlot
-          plotId="RadialProfileTime"
-          ariaLabel="radial-profile-time"
-          plotConfig={{
-            data: timeData,
-            layout: timeLayout,
-            config: PLOT_CONFIG,
-          }}
-          rescaleOnZoom={false}
-          tools={TIME_TOOLS}
-          selection="x"
-          onXRangeChange={setTimeWindow}
-          onPointClick={onTimePlotClick}
-        >
-          <TimeRegion />
-          <TimePoint />
-          <RadialRange projection="time" />
-        </BaseTimeSeriesPlot>
-      </div>
+        <RadialRange projection="radius" />
+      </BaseTimeSeriesPlot>
+      <BaseTimeSeriesPlot
+        plotId={timePlotId}
+        ariaLabel="radial-profile-time"
+        plotConfig={{ data: timeData, layout: timeLayout, config: PLOT_CONFIG }}
+        rescaleOnZoom={false}
+        tools={TIME_TOOLS}
+        selection="x"
+        onXRangeChange={setTimeWindow}
+        onPointClick={onTimePlotClick}
+        linkTime
+      >
+        <TimeRegion />
+        <TimePoint />
+        <RadialRange projection="time" />
+      </BaseTimeSeriesPlot>
     </>
   );
 };
 
 export const RadialProfileView = () => {
-  const { data, plotProps } = useSample();
+  const { plotProps } = useSample();
+  const { data } = usePanelData();
 
   if (!isRadialProfileData(data)) {
     return null;
   }
 
   return (
-    <View width="100%" height="100%" minHeight={0}>
-      <RadialProfileProvider data={data} colorMap={plotProps.colorMap}>
-        <TimeSeriesProvider toolLabels={TOOL_LABELS}>
-          <Flex
-            direction="row"
-            justifyContent="space-between"
-            height="100%"
-            minHeight={0}
-          >
-            <View flex={1} minHeight={0} minWidth={0} overflow="auto">
-              <Flex direction="column" gap="size-200" minHeight="100%">
-                <RadialProfilePlots data={data} />
-                <AnnotationsTable />
-              </Flex>
-            </View>
-            <AnnotationToolbar />
-          </Flex>
-        </TimeSeriesProvider>
-      </RadialProfileProvider>
+    <View width="100%">
+      <Flex justifyContent="center" alignItems="center">
+        <RadialProfileProvider data={data} colorMap={plotProps.colorMap}>
+          <TimeSeriesProvider toolLabels={TOOL_LABELS}>
+            <Flex direction="column" flex gap="size-100">
+              <RadialProfilePlots data={data} />
+            </Flex>
+          </TimeSeriesProvider>
+        </RadialProfileProvider>
+      </Flex>
     </View>
   );
 };

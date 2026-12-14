@@ -4457,7 +4457,7 @@ wheels = [
 
 [[package]]
 name = "toktagger"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "." }
 dependencies = [
     { name = "authlib" },
@@ -4481,6 +4481,7 @@ dependencies = [
     { name = "pyarrow" },
     { name = "pydantic-settings" },
     { name = "pymongo" },
+    { name = "pyyaml" },
     { name = "requests" },
     { name = "ruptures" },
     { name = "s3fs" },
@@ -4549,6 +4550,7 @@ requires-dist = [
     { name = "pyarrow", specifier = "<26" },
     { name = "pydantic-settings", specifier = ">=2.11.0" },
     { name = "pymongo" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ray", marker = "extra == 'models'", specifier = ">=2.49.1" },
     { name = "requests" },
     { name = "ruptures", specifier = ">=1.1.10" },

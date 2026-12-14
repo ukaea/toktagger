@@ -8,9 +8,10 @@ import {
   relayout,
   PlotRelayoutEvent,
   PlotSelectionEvent,
+  purge,
   PlotMouseEvent,
 } from "plotly.js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useTimeSeriesActions,
   useTimeSeriesState,
@@ -22,8 +23,17 @@ import {
   TimeSeriesAnnotationType,
 } from "@/types";
 import React from "react";
-import { arrayMax, arrayMin, relayoutXRange } from "@/app/utils";
+import { arrayMax, arrayMin } from "@/app/utils";
 import { ToastQueue } from "@adobe/react-spectrum";
+import {
+  sameWindow,
+  useLinkedTimeAxis,
+  xRangeFromRelayout,
+} from "./linked-time";
+import { usePanelHeight } from "@/app/contexts/PanelHeightContext";
+
+// Plotly's default margins leave little room for data in a small grid cell.
+const PANEL_MARGIN: Partial<Layout["margin"]> = { l: 60, r: 20, t: 30, b: 40 };
 
 const DEFAULT_PLOTLY_CONFIG: Partial<Config> = {
   modeBarButtons: [
@@ -63,6 +73,8 @@ type TimeSeriesPlotProps = {
   // "x" selects on time alone (y spans other units); "none" for plots whose x-axis is not time.
   selection?: "xy" | "x" | "none";
   onXRangeChange?: (range: [number, number] | null) => void;
+  // Follows and drives the shared workspace time window; only for plots whose x-axis is time.
+  linkTime?: boolean;
   onPointClick?: (event: PlotMouseEvent) => void;
   children:
     | React.ReactElement<InjectedProps>
@@ -78,6 +90,7 @@ export const BaseTimeSeriesPlot = ({
   tools,
   selection: selectionMode = "xy",
   onXRangeChange,
+  linkTime = false,
   onPointClick,
   children,
 }: TimeSeriesPlotProps) => {
@@ -101,7 +114,13 @@ export const BaseTimeSeriesPlot = ({
   } = useTimeSeriesState();
 
   const isDraggingRef = useRef(false);
+  const panelHeight = usePanelHeight();
+  const fittedLayout = useMemo(
+    () => (panelHeight === null ? layout : { ...layout, margin: PANEL_MARGIN }),
+    [layout, panelHeight],
+  );
   const allowRelayout = useRef(true);
+  const plotRef = useRef<HTMLDivElement>(null);
   const lastXRangeRef = useRef<[number, number] | null>(null);
   const lastHoverTime = useRef(0);
   const lockedSubplotElementRef = useRef<HTMLElement | null>(null); // used to track which subplot an annotation was started on
@@ -109,11 +128,18 @@ export const BaseTimeSeriesPlot = ({
   const plotId = externalId || "time-series";
   const drawingTool =
     activeAnnotationTool &&
+    toolingCallbacks.has(activeAnnotationTool.type) &&
     (!tools || tools.includes(activeAnnotationTool.type))
       ? activeAnnotationTool
       : null;
 
   if (!isDrawing) isDraggingRef.current = false;
+
+  const publishTimeWindow = useLinkedTimeAxis(plotId, plotReady, linkTime);
+  const publishTimeWindowRef = useRef(publishTimeWindow);
+  useEffect(() => {
+    publishTimeWindowRef.current = publishTimeWindow;
+  });
 
   useEffect(() => {
     const plot = document.getElementById(plotId) as PlotlyHTMLElement;
@@ -235,15 +261,14 @@ export const BaseTimeSeriesPlot = ({
     };
 
     const relayoutHandler = (eventData: PlotRelayoutEvent) => {
-      const xRange = relayoutXRange(eventData);
-      if (onXRangeChange && xRange !== undefined) {
-        const next = xRange === "auto" ? null : xRange;
-        const last = lastXRangeRef.current;
+      const xRange = xRangeFromRelayout(eventData);
+      if (xRange !== undefined) {
         // Skip repeats so listeners don't rebuild their plots for an unchanged window.
-        if (next?.[0] !== last?.[0] || next?.[1] !== last?.[1]) {
-          lastXRangeRef.current = next;
-          onXRangeChange(next);
+        if (!sameWindow(xRange, lastXRangeRef.current)) {
+          lastXRangeRef.current = xRange;
+          onXRangeChange?.(xRange);
         }
+        publishTimeWindowRef.current(xRange);
       }
       if (rescaleOnZoom) {
         // This makes use of the first graph displayed but this should be fine
@@ -259,7 +284,7 @@ export const BaseTimeSeriesPlot = ({
     };
 
     const initGraph = async () => {
-      react(plot, data, layout, config).then(generateOverplots);
+      react(plot, data, fittedLayout, config).then(generateOverplots);
 
       plot.removeAllListeners("plotly_relayout"); // remove any existing listeners
       plot.removeAllListeners("plotly_selected");
@@ -279,7 +304,7 @@ export const BaseTimeSeriesPlot = ({
   }, [
     config,
     data,
-    layout,
+    fittedLayout,
     plotId,
     rescaleOnZoom,
     onXRangeChange,
@@ -619,11 +644,31 @@ export const BaseTimeSeriesPlot = ({
     toolingCallbacks,
   ]);
 
+  useEffect(() => {
+    const plot = plotRef.current;
+    // Plotly window listeners keep an unpurged graph alive; declared last to clean up after the other effects.
+    return () => {
+      if (plot) purge(plot);
+    };
+  }, []);
+
   return (
-    // No vertical padding: the caller sizes the plot to this container.
-    <div className="w-full h-full px-6">
+    <div
+      className={
+        panelHeight === null
+          ? "w-full px-6 py-3 space-y-3 flex-col"
+          : "w-full px-1 flex-col"
+      }
+    >
       {/* Div where plot is inserted */}
-      <div id={plotId} className="" aria-label={ariaLabel}>
+      <div
+        id={plotId}
+        ref={plotRef}
+        className=""
+        aria-label={ariaLabel}
+        // Plotly's responsive autosize drops layout.height and measures this div, so it must carry the height.
+        style={{ height: fittedLayout.height }}
+      >
         <>
           {React.Children.map(children, (child) => {
             return React.isValidElement(child)
