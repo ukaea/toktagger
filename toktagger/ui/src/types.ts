@@ -475,8 +475,15 @@ export const LogoutResponseSchema = z.object({
   logout_url: z.string().nullable(),
 });
 
+export const TokenOperationSchema = z.enum([
+  "read",
+  "create",
+  "update",
+  "delete",
+]);
 export const BearerTokenSchema = z.object({
   purpose: z.enum(["api", "mcp"]),
+  scope: z.array(TokenOperationSchema).min(1),
   _id: z.string(),
   name: z.string(),
   hint: z.string(),
