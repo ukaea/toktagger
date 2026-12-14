@@ -212,6 +212,16 @@ export const DataSchema = z.union([
 ]);
 export type Data = z.infer<typeof DataSchema>;
 
+// SampleContext has already validated data against its task's schema; these only narrow the union.
+export const isMultiVariateTimeSeriesData = (
+  data: Data | null,
+): data is MultiVariateTimeSeriesData =>
+  data !== null && !("time" in data) && !("frame" in data);
+
+export const isRadialProfileData = (
+  data: Data | null,
+): data is RadialProfileData => data !== null && "radius" in data;
+
 export const CompositeDataSchema = z.object({
   values: z.record(z.string(), DataSchema),
 });
@@ -600,8 +610,15 @@ export const LogoutResponseSchema = z.object({
   logout_url: z.string().nullable(),
 });
 
+export const TokenOperationSchema = z.enum([
+  "read",
+  "create",
+  "update",
+  "delete",
+]);
 export const BearerTokenSchema = z.object({
   purpose: z.enum(["api", "mcp"]),
+  scope: z.array(TokenOperationSchema).min(1),
   _id: z.string(),
   name: z.string(),
   hint: z.string(),
@@ -672,7 +689,8 @@ export interface SelectionRange {
     low: number;
     high: number;
   };
-  y: {
+  // Unset when the selection spans the x-axis only.
+  y?: {
     low: number;
     high: number;
   };

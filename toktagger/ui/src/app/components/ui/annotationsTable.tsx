@@ -54,6 +54,7 @@ interface TableEntry {
   annotation: TimeSeriesAnnotation;
   color: string;
   panels: string;
+  typeLabel: string;
   marker: ComponentType<MarkerProps>;
 }
 
@@ -79,6 +80,19 @@ function timePanelsShowing(
       return panel.signals.includes(signalName);
     return true;
   });
+}
+
+// A panel may rename a type; the table uses that name only when every panel showing the annotation agrees.
+function typeLabelForPanels(
+  type: TimeSeriesAnnotationType,
+  shown: Panel[],
+  toolLabel: (
+    type: TimeSeriesAnnotationType,
+    panelId?: string | null,
+  ) => string,
+): string {
+  const labels = new Set(shown.map((panel) => toolLabel(type, panel.id)));
+  return labels.size === 1 ? [...labels][0] : type;
 }
 
 function describePanels(shown: Panel[], candidates: Panel[]): string {
@@ -113,7 +127,7 @@ const AnnotationRowActions = ({ raw }: { raw: Annotation }) => {
 /** Lists the time annotations of every panel on the sample page; video panels have their own table. */
 export const AnnotationsTable = ({ panels }: { panels: Panel[] }) => {
   const { annotations } = useSample();
-  const { categories } = useAnnotationTools();
+  const { categories, toolLabel } = useAnnotationTools();
   const { activePanelId } = useWorkspace();
   const [activePanelOnly, setActivePanelOnly] = useState(false);
   const showPanels = panels.length > 1;
@@ -144,6 +158,7 @@ export const AnnotationsTable = ({ panels }: { panels: Panel[] }) => {
           categories.get(`${annotation.type}_${annotation.label}`)?.color ??
           "black",
         panels: describePanels(shown, timePanels),
+        typeLabel: typeLabelForPanels(annotation.type, shown, toolLabel),
         marker: MARKER_ICONS[annotation.type],
       },
     ];
@@ -171,7 +186,7 @@ export const AnnotationsTable = ({ panels }: { panels: Panel[] }) => {
       case "label":
         return <span>{item.annotation.label}</span>;
       case "type":
-        return item.annotation.type;
+        return item.typeLabel;
       case "panels":
         return item.panels;
       case "created_by":

@@ -50,7 +50,7 @@ function timeSeriesTools({
   return [
     {
       name: "Peak Detection",
-      component: <PeakDetectionTool {...ids} data={result.data} />,
+      component: <PeakDetectionTool {...ids} />,
     },
     {
       name: "Outlier Detection",

@@ -113,6 +113,40 @@ def zoom_time_plot(page: Page) -> None:
     )
 
 
+def click_slice_tick(page: Page, slice_index: int) -> None:
+    point = page.evaluate(
+        """([plotId, time]) => {
+            const plot = document.getElementById(plotId);
+            const { xaxis, yaxis } = plot._fullLayout;
+            const rect = plot.querySelector(".main-svg").getBoundingClientRect();
+            return {
+                x: rect.x + xaxis._offset + xaxis.l2p(time),
+                y: rect.y + yaxis._offset + yaxis._length / 2,
+            };
+        }""",
+        [TIME_PLOT_ID, RADIAL_TIME[slice_index]],
+    )
+    page.mouse.click(point["x"], point["y"])
+
+
+def test_radial_profile_slice_tick_highlights_curve(server_setup, page: Page):
+    setup_project(page)
+    slice_index = len(RADIAL_TIME) // 2
+
+    click_slice_tick(page, slice_index)
+    # Every curve except the clicked slice, in each radial subplot, is dimmed.
+    page.wait_for_function(
+        "([plotId, count]) => document.getElementById(plotId).data.filter((trace) => trace.opacity < 1).length === count",
+        arg=[RADIAL_PLOT_ID, NUM_RADIAL_TRACES - NUM_RADIAL_SUBPLOTS],
+    )
+
+    click_slice_tick(page, slice_index)
+    page.wait_for_function(
+        "(plotId) => document.getElementById(plotId).data.every((trace) => trace.opacity === 1)",
+        arg=RADIAL_PLOT_ID,
+    )
+
+
 def test_radial_profile_time_zoom_limits_slices(server_setup, page: Page):
     setup_project(page)
     zoom_time_plot(page)
@@ -123,7 +157,7 @@ def test_radial_profile_range_uses_zoomed_time_window(server_setup, page: Page):
     zoom_time_plot(page)
 
     enter_edit_mode(page)
-    select_tool(page, "BOUNDING BOX", "NTM")
+    select_tool(page, "RADIAL RANGE", "NTM")
     ctrl_drag(page, RADIAL_PLOT_ID, 0.3, 0.6)
     expect(page.get_by_label("radial-range-radius", exact=True)).to_have_count(
         NUM_RADIAL_SUBPLOTS
@@ -145,7 +179,7 @@ def test_radial_profile_draw_and_edit_radial_range(server_setup, page: Page):
     project_id, sample_id = setup_project(page)
 
     enter_edit_mode(page)
-    select_tool(page, "BOUNDING BOX", "NTM")
+    select_tool(page, "RADIAL RANGE", "NTM")
     ctrl_drag(page, RADIAL_PLOT_ID, 0.3, 0.6)
 
     expect(page.get_by_label("radial-range-radius", exact=True)).to_have_count(
@@ -195,7 +229,7 @@ def test_radial_profile_range_survives_time_zoom_reset(server_setup, page: Page)
     zoom_time_plot(page)
 
     enter_edit_mode(page)
-    select_tool(page, "BOUNDING BOX", "NTM")
+    select_tool(page, "RADIAL RANGE", "NTM")
     ctrl_drag(page, RADIAL_PLOT_ID, 0.3, 0.6)
     expect(page.get_by_label("radial-range-radius", exact=True)).to_have_count(
         NUM_RADIAL_SUBPLOTS
@@ -234,7 +268,7 @@ def test_radial_profile_tools_disabled_in_view_mode(server_setup, page: Page):
     setup_project(page)
 
     expect(page.get_by_role("button", name="TIME REGION")).to_be_disabled()
-    expect(page.get_by_role("button", name="BOUNDING BOX")).to_be_disabled()
+    expect(page.get_by_role("button", name="RADIAL RANGE")).to_be_disabled()
 
     ctrl_drag(page, RADIAL_PLOT_ID, 0.3, 0.6)
     expect(

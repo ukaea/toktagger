@@ -430,10 +430,8 @@ def _get_uda_signal(
     ds = ds.sel(time=slice(time_min, time_max))
 
     time = ds["time"].values
-    # Interpolating 2D profiles (e.g. Thomson) would invent time slices
     if (
         min_time_step is not None
-        and len(ds.data.shape) == 1
         and len(time) > 1
         and np.diff(time).mean() < min_time_step
     ):
@@ -627,10 +625,8 @@ def _get_sal_signal(
     ds = ds.sel(time=slice(time_min, time_max))
 
     time = ds["time"].values
-    # Interpolating 2D profiles (e.g. Thomson) would invent time slices
     if (
         min_time_step is not None
-        and len(ds.data.shape) == 1
         and len(time) > 1
         and np.diff(time).mean() < min_time_step
     ):
@@ -719,7 +715,6 @@ def _get_fair_mast_signals(
 
         if (
             min_time_step is not None
-            and len(ds.data.shape) == 1
             and len(time) > 1
             and np.diff(time).mean() < min_time_step
         ):

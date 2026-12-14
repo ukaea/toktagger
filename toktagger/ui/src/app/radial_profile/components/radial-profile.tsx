@@ -1,9 +1,10 @@
 "use client";
 
+import { PlotMouseEvent } from "plotly.js";
 import {
   RadialProfileData,
-  RadialProfileDataSchema,
   TimeSeriesAnnotationType,
+  isRadialProfileData,
 } from "@/types";
 import {
   applyGlobalStyle,
@@ -26,14 +27,20 @@ import "react-contexify/ReactContexify.css";
 import { useSample } from "@/app/contexts/SampleContext";
 import { usePanelData, usePlotId } from "@/app/contexts/PanelDataContext";
 import { useViewportHeight } from "@/app/contexts/PanelHeightContext";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { Flex, View } from "@adobe/react-spectrum";
+import { useIsDarkMode } from "@/app/hooks/useIsDarkMode";
 
 const RADIAL_TOOLS = [TimeSeriesAnnotationType.BOUNDING_BOX];
 const TIME_TOOLS = [
   TimeSeriesAnnotationType.TIME_REGION,
   TimeSeriesAnnotationType.TIME_POINT,
 ];
+// A bounding box here spans the whole time window, so "box" misleads users.
+const TOOL_LABELS = { [TimeSeriesAnnotationType.BOUNDING_BOX]: "RADIAL RANGE" };
+const SLICE_TICK_SIZE = 18;
+const HIGHLIGHTED_SLICE_TICK_SIZE = 30;
+const DIMMED_SLICE_OPACITY = 0.15;
 // The bottom of the time plot holds a strip marking each profile time slice.
 const SLICE_STRIP_DOMAIN: [number, number] = [0, 0.08];
 const SIGNALS_DOMAIN: [number, number] = [0.12, 1];
@@ -81,25 +88,17 @@ const robustMax = (values: number[], quantile = 0.995) => {
   ];
 };
 
-function useIsDarkMode() {
-  const [isDarkMode, setIsDarkMode] = useState(
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (event: MediaQueryListEvent) =>
-      setIsDarkMode(event.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-  return isDarkMode;
-}
-
 const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
   const viewportHeight = useViewportHeight();
   const radialPlotId = usePlotId("RadialProfileRadial");
   const timePlotId = usePlotId("RadialProfileTime");
-  const { visibleSlices, sliceColor, setTimeWindow } = useRadialProfile();
+  const {
+    visibleSlices,
+    sliceColor,
+    setTimeWindow,
+    highlightedSlice,
+    toggleHighlightedSlice,
+  } = useRadialProfile();
   const isDarkMode = useIsDarkMode();
 
   const profileNames = useMemo(() => Object.keys(data.profiles), [data]);
@@ -121,26 +120,36 @@ const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
     [data],
   );
 
-  const radialData = useMemo<Partial<Plotly.PlotData>[]>(
-    () =>
-      Object.entries(data.profiles).flatMap(([name, values], profileIndex) =>
-        visibleSlices.map((index) => {
+  const radialData = useMemo<Partial<Plotly.PlotData>[]>(() => {
+    // Drawn last so it sits on top, and kept even when the time window excludes it.
+    const slices =
+      highlightedSlice === null
+        ? visibleSlices
+        : [
+            ...visibleSlices.filter((index) => index !== highlightedSlice),
+            highlightedSlice,
+          ];
+    return Object.entries(data.profiles).flatMap(
+      ([name, values], profileIndex) =>
+        slices.map((index) => {
           const time = data.time[index];
           const color = sliceColor(time);
+          const isHighlighted = index === highlightedSlice;
+          const isDimmed = highlightedSlice !== null && !isHighlighted;
           return {
             name: `${name} t = ${time.toFixed(4)} s`,
             x: data.radius[index],
             y: values[index],
             yaxis: `y${axisNumber(profileIndex)}`,
             mode: "lines+markers",
-            line: { color, width: 1 },
-            marker: { color, size: 4 },
+            opacity: isDimmed ? DIMMED_SLICE_OPACITY : 1,
+            line: { color, width: isHighlighted ? 3 : 1 },
+            marker: { color, size: isHighlighted ? 6 : 4 },
             hovertemplate: `${name}<br>t: ${time.toFixed(4)} s<br>radius: %{x:.4g}<br>value: %{y:.4g}<extra></extra>`,
           } as Partial<Plotly.PlotData>;
         }),
-      ),
-    [data, visibleSlices, sliceColor, axisNumber],
-  );
+    );
+  }, [data, visibleSlices, highlightedSlice, sliceColor, axisNumber]);
 
   const radialLayout = useMemo<Partial<Plotly.Layout>>(() => {
     const yAxes = buildStackedYAxesLayout(profileNames);
@@ -193,15 +202,28 @@ const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
       mode: "markers",
       marker: {
         symbol: "line-ns-open",
-        size: 18,
+        size: data.time.map((_, index) =>
+          index === highlightedSlice
+            ? HIGHLIGHTED_SLICE_TICK_SIZE
+            : SLICE_TICK_SIZE,
+        ),
         line: { width: 2 },
         color: data.time.map(sliceColor),
       },
-      hovertemplate: "slice t: %{x:.4f} s<extra></extra>",
+      hovertemplate: "slice t: %{x:.4f} s<br>click to highlight<extra></extra>",
       yaxis: "y",
     } as Partial<Plotly.PlotData>;
     return [sliceStrip, ...assignStackedYAxes(signals, 1)];
-  }, [data, sliceColor]);
+  }, [data, sliceColor, highlightedSlice]);
+
+  const onTimePlotClick = useCallback(
+    (event: PlotMouseEvent) => {
+      const point = event.points[0];
+      // The slice strip is the first trace of the time plot.
+      if (point?.curveNumber === 0) toggleHighlightedSlice(point.pointIndex);
+    },
+    [toggleHighlightedSlice],
+  );
 
   const timeLayout = useMemo<Partial<Plotly.Layout>>(() => {
     const names = Object.keys(data.time_series);
@@ -269,6 +291,7 @@ const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
         tools={TIME_TOOLS}
         selection="x"
         onXRangeChange={setTimeWindow}
+        onPointClick={onTimePlotClick}
         linkTime
       >
         <TimeRegion />
@@ -282,21 +305,18 @@ const RadialProfilePlots = ({ data }: { data: RadialProfileData }) => {
 export const RadialProfileView = () => {
   const { plotProps } = useSample();
   const { data } = usePanelData();
-  // Memoised so an annotation drag doesn't rebuild both plots mid-draw.
-  const parsed = useMemo(() => RadialProfileDataSchema.safeParse(data), [data]);
 
-  if (!parsed.success) {
+  if (!isRadialProfileData(data)) {
     return null;
   }
-  const viewData = parsed.data;
 
   return (
     <View width="100%">
       <Flex justifyContent="center" alignItems="center">
-        <RadialProfileProvider data={viewData} colorMap={plotProps.colorMap}>
-          <TimeSeriesProvider>
+        <RadialProfileProvider data={data} colorMap={plotProps.colorMap}>
+          <TimeSeriesProvider toolLabels={TOOL_LABELS}>
             <Flex direction="column" flex gap="size-100">
-              <RadialProfilePlots data={viewData} />
+              <RadialProfilePlots data={data} />
             </Flex>
           </TimeSeriesProvider>
         </RadialProfileProvider>

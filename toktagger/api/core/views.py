@@ -103,11 +103,6 @@ class Profile2DView:
         return self.convert_profile_to_view(profile_data)
 
 
-def _finite_or_none(values: np.ndarray) -> list[list[float | None]]:
-    """Convert a 2D array to nested lists, replacing NaN/inf with None for JSON."""
-    return np.where(np.isfinite(values), values, None).tolist()
-
-
 class RadialProfileView:
     def __init__(self, params: RadialProfileViewParams):
         self.params = params
@@ -120,24 +115,24 @@ class RadialProfileView:
             for name, value in data.values.items()
             if isinstance(value, Profile2DData)
         }
-        profile_signals = list(profiles)
-        if not profile_signals:
+        if not profiles:
             raise RuntimeError("No 2D profile signal found for radial profile view")
 
-        profile = profiles[profile_signals[0]]
-        values = np.array(profile.values, dtype=float)
-        profile_values = {profile_signals[0]: values}
-        for name in profile_signals[1:]:
-            other = np.array(profiles[name].values, dtype=float)
-            if other.shape != values.shape or not np.array_equal(
-                profiles[name].time, profile.time
-            ):
-                raise RuntimeError(
-                    f"Profile {name} is not on the same grid as {profile_signals[0]}"
-                )
-            profile_values[name] = other
+        first_name, first_profile = next(iter(profiles.items()))
+        first_shape = np.shape(first_profile.values)
+        if not all(
+            np.shape(profile.values) == first_shape
+            and np.array_equal(profile.time, first_profile.time)
+            and np.array_equal(profile.dim_1, first_profile.dim_1)
+            for profile in profiles.values()
+        ):
+            raise RuntimeError(
+                f"All 2D profiles must have the same time and radius grid as {first_name}"
+            )
 
-        radius = np.broadcast_to(np.array(profile.dim_1, dtype=float), values.shape)
+        radius = np.broadcast_to(
+            np.array(first_profile.dim_1, dtype=float), first_shape
+        )
 
         time_series = {
             name: value
@@ -146,11 +141,9 @@ class RadialProfileView:
         }
 
         return RadialProfileData(
-            time=profile.time,
-            radius=_finite_or_none(radius),
-            profiles={
-                name: _finite_or_none(value) for name, value in profile_values.items()
-            },
+            time=first_profile.time,
+            radius=radius.tolist(),
+            profiles={name: profile.values for name, profile in profiles.items()},
             time_series=time_series,
         )
 

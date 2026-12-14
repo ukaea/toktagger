@@ -8,7 +8,7 @@ import {
   Item,
   Switch,
 } from "@adobe/react-spectrum";
-import { Annotation, MultiVariateTimeSeriesDataSchema } from "@/types";
+import { Annotation, isMultiVariateTimeSeriesData } from "@/types";
 import { AnnotatorTypes, annotatorCreatedBy } from "@/types";
 import { BACKEND_API_URL, apiFetch } from "@/app/core";
 import { useSample } from "@/app/contexts/SampleContext";
@@ -25,10 +25,10 @@ export function OutlierDetectionTool({
 }: OutlierDetectionType) {
   const { annotations, setAnnotations } = useSample();
   const { dataParams, data } = usePanelData();
-  const signals = useMemo(() => {
-    const parsed = MultiVariateTimeSeriesDataSchema.safeParse(data);
-    return parsed.success ? parsed.data.values : {};
-  }, [data]);
+  const signals = useMemo(
+    () => (isMultiVariateTimeSeriesData(data) ? data.values : {}),
+    [data],
+  );
 
   const methodOptions = [
     { id: 0, name: "mad" },

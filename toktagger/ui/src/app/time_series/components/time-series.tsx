@@ -21,6 +21,7 @@ import {
 } from "@/app/contexts/PanelDataContext";
 import { useFigureHeight } from "@/app/contexts/PanelHeightContext";
 import { Flex, View } from "@adobe/react-spectrum";
+import { useIsDarkMode } from "@/app/hooks/useIsDarkMode";
 
 export const TimeSeriesView = () => {
   const { data, panel } = usePanelData();
@@ -36,17 +37,7 @@ export const TimeSeriesView = () => {
 
   const viewData = data as MultiVariateTimeSeriesData | null;
 
-  // Tracked as state so the plot restyles live when the OS theme changes.
-  const [isDarkMode, setIsDarkMode] = useState(
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (event: MediaQueryListEvent) =>
-      setIsDarkMode(event.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
+  const isDarkMode = useIsDarkMode();
 
   useEffect(() => {
     if (!viewData) return;

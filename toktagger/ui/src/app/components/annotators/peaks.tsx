@@ -1,10 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import {
-  Annotation,
-  MultiVariateTimeSeriesData,
-  MultiVariateTimeSeriesDataSchema,
-} from "@/types";
+import { Annotation, isMultiVariateTimeSeriesData } from "@/types";
 import {
   Provider,
   defaultTheme,
@@ -23,7 +19,6 @@ import { usePanelData } from "@/app/contexts/PanelDataContext";
 type PeakDetectionType = {
   project_id: string;
   sample_id: string;
-  data: MultiVariateTimeSeriesData;
 };
 export function PeakDetectionTool({
   project_id,
@@ -31,10 +26,10 @@ export function PeakDetectionTool({
 }: PeakDetectionType) {
   const { annotations, setAnnotations } = useSample();
   const { dataParams, data } = usePanelData();
-  const signals = useMemo(() => {
-    const parsed = MultiVariateTimeSeriesDataSchema.safeParse(data);
-    return parsed.success ? parsed.data.values : {};
-  }, [data]);
+  const signals = useMemo(
+    () => (isMultiVariateTimeSeriesData(data) ? data.values : {}),
+    [data],
+  );
 
   const [isEnabled, setIsEnabled] = useState<boolean>(() => {
     return annotations.some(
@@ -61,8 +56,9 @@ export function PeakDetectionTool({
   const validSignal = signalName !== null && signalName in signals;
 
   useEffect(() => {
-    if (signalName !== null && signalName in signals) {
-      const time = signals[signalName].time;
+    const series = signalName !== null ? signals[signalName] : null;
+    if (series) {
+      const time = series.time;
       const tmin = Math.min(...time);
       const tmax = Math.max(...time);
       setTimeMinDefault(tmin);

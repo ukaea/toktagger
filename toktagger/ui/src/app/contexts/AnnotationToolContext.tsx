@@ -19,6 +19,8 @@ import { useSample } from "./SampleContext";
 import { useWorkspace } from "./WorkspaceContext";
 import { isEditableEventTarget } from "../video/components/video-utils";
 
+export type ToolLabels = Partial<Record<TimeSeriesAnnotationType, string>>;
+
 type AnnotationToolContextType = {
   editMode: boolean;
   setEditMode: (turnOn: boolean) => void;
@@ -28,9 +30,15 @@ type AnnotationToolContextType = {
   isDrawing: boolean;
   // Tool types that the active panel can draw.
   activePanelTools: TimeSeriesAnnotationType[];
+  // The name a panel shows for an annotation type; the active panel by default.
+  toolLabel: (
+    type: TimeSeriesAnnotationType,
+    panelId?: string | null,
+  ) => string;
   registerToolTypes: (
     ownerId: string,
     types: TimeSeriesAnnotationType[],
+    labels?: ToolLabels,
   ) => () => void;
   registerCancel: (ownerId: string, cancel: () => void) => () => void;
   // Runs when edit mode turns on or off, from the toolbar button or the e key.
@@ -154,6 +162,9 @@ export function AnnotationToolProvider({
   const [toolTypesByOwner, setToolTypesByOwner] = useState<
     Map<string, TimeSeriesAnnotationType[]>
   >(new Map());
+  const [toolLabelsByOwner, setToolLabelsByOwner] = useState<
+    Map<string, ToolLabels>
+  >(new Map());
   const cancelHandlersRef = useRef(new Map<string, () => void>());
   const { activePanelId } = useWorkspace();
   // The last tool used in each panel, restored when the user comes back to that panel.
@@ -183,16 +194,33 @@ export function AnnotationToolProvider({
   }, [toolTypesByOwner, activePanelId]);
 
   const registerToolTypes = useCallback(
-    (ownerId: string, types: TimeSeriesAnnotationType[]) => {
+    (
+      ownerId: string,
+      types: TimeSeriesAnnotationType[],
+      labels: ToolLabels = {},
+    ) => {
       setToolTypesByOwner((prev) => new Map(prev).set(ownerId, types));
-      return () =>
+      setToolLabelsByOwner((prev) => new Map(prev).set(ownerId, labels));
+      return () => {
         setToolTypesByOwner((prev) => {
           const next = new Map(prev);
           next.delete(ownerId);
           return next;
         });
+        setToolLabelsByOwner((prev) => {
+          const next = new Map(prev);
+          next.delete(ownerId);
+          return next;
+        });
+      };
     },
     [],
+  );
+
+  const toolLabel = useCallback(
+    (type: TimeSeriesAnnotationType, panelId = activePanelId) =>
+      toolLabelsByOwner.get(panelId ?? "")?.[type] ?? type,
+    [toolLabelsByOwner, activePanelId],
   );
 
   const registerCancel = useCallback((ownerId: string, cancel: () => void) => {
@@ -310,6 +338,7 @@ export function AnnotationToolProvider({
       categories,
       isDrawing,
       activePanelTools,
+      toolLabel,
       registerToolTypes,
       registerCancel,
       registerEditModeChange,
@@ -322,6 +351,7 @@ export function AnnotationToolProvider({
       categories,
       isDrawing,
       activePanelTools,
+      toolLabel,
       registerToolTypes,
       registerCancel,
       registerEditModeChange,

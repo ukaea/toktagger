@@ -10,6 +10,7 @@ from toktagger.api.core.data_loaders import DataLoader, DataLoaderError, LoaderR
 from toktagger.api.core.views import DATA_VIEWS
 from toktagger.api.crud import utils
 from toktagger.api.crud.db import MongoDBClient
+from toktagger.api.schemas.auth import Operation
 from toktagger.api.schemas.data import (
     DataParams,
     DataParamTypes,
@@ -76,7 +77,7 @@ async def _load_sample_data(
     )
 
 
-@router.post("/data", response_model=DataResponseType)
+@router.post("/data", response_model=DataResponseType, tags=[Operation.READ])
 async def get_data(
     request: Request,
     project_id: str,
@@ -118,7 +119,7 @@ async def get_data(
 @router.post(
     "/data/summary",
     operation_id="get_sample_data_summary",
-    tags=["MCP"],
+    tags=["MCP", Operation.READ],
     response_model=DataSummaryTypes,
 )
 async def get_sample_data_summary(
@@ -179,7 +180,9 @@ async def get_sample_data_summary(
     return data.summary()
 
 
-@router.post("/panels/{panel_id}/data", response_model=DataResponseType)
+@router.post(
+    "/panels/{panel_id}/data", response_model=DataResponseType, tags=[Operation.READ]
+)
 async def get_panel_data(
     request: Request,
     project_id: str,

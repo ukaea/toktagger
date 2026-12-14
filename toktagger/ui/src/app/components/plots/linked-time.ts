@@ -2,28 +2,20 @@
 import { PlotlyHTMLElement, PlotRelayoutEvent, relayout } from "plotly.js";
 import { useCallback, useEffect, useRef } from "react";
 import { TimeWindow, useWorkspace } from "@/app/contexts/WorkspaceContext";
+import { relayoutXRange } from "@/app/utils";
 
 /** The new x range of a relayout event: a range, null for autorange, or undefined if x did not change. */
 export function xRangeFromRelayout(
   eventData: PlotRelayoutEvent,
 ): TimeWindow | null | undefined {
-  if ("xaxis.range[0]" in eventData && "xaxis.range[1]" in eventData) {
-    return [
-      eventData["xaxis.range[0]"] as number,
-      eventData["xaxis.range[1]"] as number,
-    ];
-  }
-  if (eventData["xaxis.range"]?.length === 2) {
-    return [
-      eventData["xaxis.range"][0] as number,
-      eventData["xaxis.range"][1] as number,
-    ];
-  }
-  if (eventData["xaxis.autorange"]) return null;
-  return undefined;
+  const range = relayoutXRange(eventData);
+  return range === "auto" ? null : range;
 }
 
-const sameWindow = (first: TimeWindow | null, second: TimeWindow | null) =>
+export const sameWindow = (
+  first: TimeWindow | null,
+  second: TimeWindow | null,
+) =>
   first === second ||
   (first !== null &&
     second !== null &&

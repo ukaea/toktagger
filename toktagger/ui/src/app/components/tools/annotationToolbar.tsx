@@ -55,6 +55,7 @@ export const AnnotationToolbar = () => {
     categories,
     activeAnnotationTool,
     setAnnotationTool,
+    toolLabel,
   } = useAnnotationTools();
   const { setVideoToolSlot } = useWorkspace();
   const { project, canAnnotate } = useSample();
@@ -174,9 +175,9 @@ export const AnnotationToolbar = () => {
                       });
                     }}
                   >
-                    {info}
+                    {toolLabel(info)}
                   </ToggleButton>
-                  <Tooltip>{`Click to ${toolActive ? "deactivate" : "activate"} ${info} tooling`}</Tooltip>
+                  <Tooltip>{`Click to ${toolActive ? "deactivate" : "activate"} ${toolLabel(info)} tooling`}</Tooltip>
                 </TooltipTrigger>
                 {toolActive && (
                   <Picker

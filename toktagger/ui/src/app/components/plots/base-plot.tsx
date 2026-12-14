@@ -9,6 +9,7 @@ import {
   PlotRelayoutEvent,
   PlotSelectionEvent,
   purge,
+  PlotMouseEvent,
 } from "plotly.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -24,7 +25,11 @@ import {
 import React from "react";
 import { arrayMax, arrayMin } from "@/app/utils";
 import { ToastQueue } from "@adobe/react-spectrum";
-import { useLinkedTimeAxis, xRangeFromRelayout } from "./linked-time";
+import {
+  sameWindow,
+  useLinkedTimeAxis,
+  xRangeFromRelayout,
+} from "./linked-time";
 import { usePanelHeight } from "@/app/contexts/PanelHeightContext";
 
 // Plotly's default margins leave little room for data in a small grid cell.
@@ -42,6 +47,8 @@ const DEFAULT_PLOTLY_CONFIG: Partial<Config> = {
 
 // The typing for plotly's selection relayout is not great - this avoids errors and ensures the correct object is used
 const EMPTY_PLOTLY_SELECTION = { selections: [] } as Partial<Layout>;
+// Plotly also accepts dotted attribute paths (e.g. "xaxis.range"), which Layout does not declare.
+type RelayoutUpdate = Partial<Layout> & Record<string, unknown>;
 
 interface PlotConfiguration {
   data: Partial<PlotData>[];
@@ -68,6 +75,7 @@ type TimeSeriesPlotProps = {
   onXRangeChange?: (range: [number, number] | null) => void;
   // Follows and drives the shared workspace time window; only for plots whose x-axis is time.
   linkTime?: boolean;
+  onPointClick?: (event: PlotMouseEvent) => void;
   children:
     | React.ReactElement<InjectedProps>
     | React.ReactElement<InjectedProps>[];
@@ -83,6 +91,7 @@ export const BaseTimeSeriesPlot = ({
   selection: selectionMode = "xy",
   onXRangeChange,
   linkTime = false,
+  onPointClick,
   children,
 }: TimeSeriesPlotProps) => {
   const [plotReady, setPlotReady] = useState(false);
@@ -112,6 +121,7 @@ export const BaseTimeSeriesPlot = ({
   );
   const allowRelayout = useRef(true);
   const plotRef = useRef<HTMLDivElement>(null);
+  const lastXRangeRef = useRef<[number, number] | null>(null);
   const lastHoverTime = useRef(0);
   const lockedSubplotElementRef = useRef<HTMLElement | null>(null); // used to track which subplot an annotation was started on
 
@@ -253,23 +263,17 @@ export const BaseTimeSeriesPlot = ({
     const relayoutHandler = (eventData: PlotRelayoutEvent) => {
       const xRange = xRangeFromRelayout(eventData);
       if (xRange !== undefined) {
-        onXRangeChange?.(xRange);
+        // Skip repeats so listeners don't rebuild their plots for an unchanged window.
+        if (!sameWindow(xRange, lastXRangeRef.current)) {
+          lastXRangeRef.current = xRange;
+          onXRangeChange?.(xRange);
+        }
         publishTimeWindowRef.current(xRange);
       }
       if (rescaleOnZoom) {
         // This makes use of the first graph displayed but this should be fine
-        // Note that the event fired by plotly is a bit strange hence the different handlers
-        if ("xaxis.range[0]" in eventData && "xaxis.range[1]" in eventData) {
-          // This logic is triggered after a normal zoom/pan event
-          rescale(eventData["xaxis.range[0]"], eventData["xaxis.range[1]"]);
-        } else if (
-          eventData["xaxis.range"] &&
-          eventData["xaxis.range"].length === 2
-        ) {
-          // This logic is triggered after a range bar event
-          const x0 = eventData["xaxis.range"][0] as number;
-          const x1 = eventData["xaxis.range"][1] as number;
-          rescale(x0, x1);
+        if (Array.isArray(xRange)) {
+          rescale(xRange[0], xRange[1]);
         } else if (
           Object.keys(eventData).some((key) => key.startsWith("xaxis"))
         ) {
@@ -284,7 +288,9 @@ export const BaseTimeSeriesPlot = ({
 
       plot.removeAllListeners("plotly_relayout"); // remove any existing listeners
       plot.removeAllListeners("plotly_selected");
+      plot.removeAllListeners("plotly_click");
       plot.on("plotly_relayout", relayoutHandler);
+      if (onPointClick) plot.on("plotly_click", onPointClick);
     };
     initGraph();
 
@@ -302,6 +308,7 @@ export const BaseTimeSeriesPlot = ({
     plotId,
     rescaleOnZoom,
     onXRangeChange,
+    onPointClick,
     triggerUpdate,
   ]);
 
@@ -341,7 +348,7 @@ export const BaseTimeSeriesPlot = ({
             },
             y:
               selectionMode === "x"
-                ? { low: -Infinity, high: Infinity }
+                ? undefined
                 : {
                     low: Math.min(yRange[0], yRange[1]),
                     high: Math.max(yRange[0], yRange[1]),
@@ -414,7 +421,10 @@ export const BaseTimeSeriesPlot = ({
     // Keep the current zoom unless the annotation doesn't fit, then pad it to ~80% of the view
     const span = Math.max(viewEnd - viewStart, (x1 - x0) * 1.25);
     const centre = (x0 + x1) / 2;
-    relayout(plot, { "xaxis.range": [centre - span / 2, centre + span / 2] });
+    const update: RelayoutUpdate = {
+      "xaxis.range": [centre - span / 2, centre + span / 2],
+    };
+    relayout(plot, update);
 
     setFocusXRange(null);
   }, [focusXRange, plotId, plotReady, setFocusXRange]);

@@ -20,7 +20,7 @@ import React, {
 import { v4 as uuidv4 } from "uuid";
 import { useSample } from "./SampleContext";
 import { useAuth } from "./AuthContext";
-import { useAnnotationTools } from "./AnnotationToolContext";
+import { ToolLabels, useAnnotationTools } from "./AnnotationToolContext";
 import { usePanelId } from "./PanelDataContext";
 import { useWorkspace } from "./WorkspaceContext";
 import {
@@ -111,12 +111,15 @@ const SIGNAL_SEPARATOR = "\u0000";
 export const TimeSeriesProvider = ({
   signalName = null,
   shownSignals = null,
+  toolLabels,
   children,
 }: {
   // Binds annotations created here to a signal; null for single-signal views.
   signalName?: string | null;
   // Show only the annotations of these signals, and those of no signal; null uses signalName.
   shownSignals?: readonly string[] | null;
+  // Display names for types whose stored name misleads in this view.
+  toolLabels?: ToolLabels;
   children: React.ReactNode;
 }) => {
   const {
@@ -258,8 +261,13 @@ export const TimeSeriesProvider = ({
   };
 
   useEffect(
-    () => registerToolTypes(panelId ?? ownerId, [...toolingCallbacks.keys()]),
-    [ownerId, panelId, registerToolTypes, toolingCallbacks],
+    () =>
+      registerToolTypes(
+        panelId ?? ownerId,
+        [...toolingCallbacks.keys()],
+        toolLabels,
+      ),
+    [ownerId, panelId, registerToolTypes, toolingCallbacks, toolLabels],
   );
 
   // This is a reference to allow the up-to-date function to be called from within an effect without triggering a refresh
@@ -443,8 +451,9 @@ export const TimeSeriesProvider = ({
           if (
             annotation.points[0].x > range.x.low &&
             annotation.points[1].x < range.x.high &&
-            annotation.points[1].y > range.y.low &&
-            annotation.points[0].y < range.y.high
+            (!range.y ||
+              (annotation.points[1].y > range.y.low &&
+                annotation.points[0].y < range.y.high))
           ) {
             return { ...annotation, selected: true };
           }
@@ -457,8 +466,8 @@ export const TimeSeriesProvider = ({
               (point) =>
                 point.x >= range.x.low &&
                 point.x <= range.x.high &&
-                point.y >= range.y.low &&
-                point.y <= range.y.high,
+                (!range.y ||
+                  (point.y >= range.y.low && point.y <= range.y.high)),
             );
 
           return {
