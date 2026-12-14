@@ -37,6 +37,14 @@ def test_bearer_token_create_use_and_revoke(server_setup, admin_token, page, pur
     page.goto(PROFILE_URL)
     create_form = page.get_by_role("form", name=f"Create {purpose} Token", exact=True)
     create_form.get_by_role("textbox", name="Token name").fill("e2e script")
+    read_scope = create_form.get_by_role("checkbox", name="read")
+    update_scope = create_form.get_by_role("checkbox", name="update")
+    expect(read_scope).to_be_checked()
+    expect(update_scope).not_to_be_checked()
+    read_scope.uncheck()
+    expect(create_form.get_by_role("button", name="Create token")).to_be_disabled()
+    read_scope.check()
+    update_scope.check()
     with page.expect_response(
         lambda response: (
             response.url.endswith("/users/me/tokens")
@@ -63,6 +71,9 @@ def test_bearer_token_create_use_and_revoke(server_setup, admin_token, page, pur
 
     page.reload()
     expect(page.get_by_role("button", name="Revoke e2e script")).to_be_visible()
+    expect(
+        page.get_by_role("grid", name=f"{purpose} Tokens").get_by_text("read, update")
+    ).to_be_visible()
     expect(token_field).to_have_count(0)
     assert token not in page.content()
 
