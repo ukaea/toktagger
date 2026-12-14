@@ -4,6 +4,8 @@ import {
   Button,
   ButtonGroup,
   Cell,
+  Checkbox,
+  CheckboxGroup,
   Column,
   Content,
   Dialog,
@@ -22,6 +24,7 @@ import {
   Text,
   TextField,
   ToastQueue,
+  View,
 } from "@adobe/react-spectrum";
 import type { Key } from "@react-types/shared";
 import Delete from "@spectrum-icons/workflow/Delete";
@@ -30,6 +33,7 @@ import { BACKEND_API_URL, apiFetch, formatApiDetail } from "@/app/core";
 import {
   BearerTokenCreatedSchema,
   BearerTokenSchema,
+  TokenOperationSchema,
   type BearerToken,
 } from "@/types";
 
@@ -58,6 +62,7 @@ export default function BearerTokens({ purpose }: { purpose: "api" | "mcp" }) {
   const [tokens, setTokens] = useState<BearerToken[]>([]);
   const [name, setName] = useState("");
   const [lifetime, setLifetime] = useState<Key>("30");
+  const [scope, setScope] = useState<string[]>(["read"]);
   const [newToken, setNewToken] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -73,12 +78,14 @@ export default function BearerTokens({ purpose }: { purpose: "api" | "mcp" }) {
   }, [refresh]);
 
   const createToken = async () => {
+    if (!name.trim() || scope.length === 0) return;
     try {
       const res = await apiFetch(TOKENS_URL, {
         method: "POST",
         body: JSON.stringify({
           name: name.trim(),
-          purpose: purpose,
+          purpose,
+          scope,
           expires_in_days: Number(lifetime),
         }),
       });
@@ -87,6 +94,7 @@ export default function BearerTokens({ purpose }: { purpose: "api" | "mcp" }) {
       if (!parsed.success) throw new Error("Unexpected token response");
       setNewToken(parsed.data.token);
       setName("");
+      setScope(["read"]);
       await refresh();
     } catch (e) {
       showError(e);
@@ -192,7 +200,32 @@ export default function BearerTokens({ purpose }: { purpose: "api" | "mcp" }) {
           >
             {(option) => <Item key={option.key}>{option.label}</Item>}
           </Picker>
-          <Button type="submit" variant="accent" isDisabled={!name.trim()}>
+          <View
+            borderWidth="thin"
+            borderColor="dark"
+            borderRadius="medium"
+            paddingX="size-150"
+            paddingY="size-75"
+            maxWidth="100%"
+          >
+            <CheckboxGroup
+              label="Scopes"
+              orientation="horizontal"
+              value={scope}
+              onChange={setScope}
+            >
+              {TokenOperationSchema.options.map((operation) => (
+                <Checkbox key={operation} value={operation}>
+                  {operation}
+                </Checkbox>
+              ))}
+            </CheckboxGroup>
+          </View>
+          <Button
+            type="submit"
+            variant="accent"
+            isDisabled={!name.trim() || scope.length === 0}
+          >
             Create token
           </Button>
         </Flex>
@@ -211,6 +244,7 @@ export default function BearerTokens({ purpose }: { purpose: "api" | "mcp" }) {
           <Column key="hint" width={90}>
             Ends in
           </Column>
+          <Column key="scope">Scopes</Column>
           <Column key="expires_at">Expires</Column>
           <Column key="last_used_at">Last used</Column>
           <Column key="revoke" width={90}>
@@ -222,6 +256,7 @@ export default function BearerTokens({ purpose }: { purpose: "api" | "mcp" }) {
             <Row key={item._id}>
               <Cell>{item.name}</Cell>
               <Cell>…{item.hint}</Cell>
+              <Cell>{item.scope.join(", ")}</Cell>
               <Cell>{formatDate(item.expires_at)}</Cell>
               <Cell>{formatDate(item.last_used_at)}</Cell>
               <Cell>
