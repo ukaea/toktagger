@@ -2,13 +2,16 @@ from fastapi import APIRouter, Depends, Request
 
 from toktagger.api.auth.dependencies import get_current_user
 from toktagger.api.crud import utils
+from toktagger.api.schemas.auth import Operation
 
 router = APIRouter(
     prefix="/paths", tags=["Paths"], dependencies=[Depends(get_current_user)]
 )
 
 
-@router.get("/files", response_model=list[str], operation_id="get_files")
+@router.get(
+    "/files", response_model=list[str], operation_id="get_files", tags=[Operation.READ]
+)
 async def get_files(request: Request, dir_path: str, file_type: str) -> list[str]:
     """
     Get a list of file names within the specified directory.
@@ -35,7 +38,12 @@ async def get_files(request: Request, dir_path: str, file_type: str) -> list[str
     return file_names
 
 
-@router.get("/directories", response_model=list[str], operation_id="get_directories")
+@router.get(
+    "/directories",
+    response_model=list[str],
+    operation_id="get_directories",
+    tags=[Operation.READ],
+)
 async def get_directories(request: Request, dir_path: str, file_type: str) -> list[str]:
     """
     Get a list of directories within the specified path, filtered by file type.
