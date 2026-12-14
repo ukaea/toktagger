@@ -36,7 +36,7 @@ async def test_get_data(api_client, setup_db):
 
 
 async def _create_defuse_sample(
-    api_client, file_path: pathlib.Path, signal_names: list[str] | None, **project
+    api_client, file_path: pathlib.Path, signal_names: list[str], **project
 ) -> tuple[str, str]:
     data_loaders._get_defuse_signals.cache_clear()
     response = await api_client.post(
@@ -46,6 +46,7 @@ async def _create_defuse_sample(
             "task": Task.TIME_SERIES,
             "query_strategy": "sequential",
             "data_loader": "defuse",
+            "signal_names": signal_names,
             **project,
         },
     )
@@ -61,7 +62,6 @@ async def _create_defuse_sample(
                     "file_name": str(file_path),
                     "type": "h5",
                     "protocol": "file",
-                    "signal_names": signal_names,
                 },
             }
         ],

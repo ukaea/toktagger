@@ -163,6 +163,10 @@ async def create_project(
     """
     if project.data_loader not in LoaderRegistry.names():
         raise HTTPException(422, detail="Invalid data loader specified.")
+    try:
+        LoaderRegistry.check_signal_names(project.data_loader, project.signal_names)
+    except ValueError as error:
+        raise HTTPException(422, detail=str(error)) from error
 
     db_client: MongoDBClient = request.app.state.db_client
     project_id = await db_client.insert(collection="projects", model=project)
@@ -260,7 +264,23 @@ async def update_project(
         - "Update the label set for this project"
         - "Change the query strategy for this project to sequential"
     """
-    await utils.update_project(request.app.state.db_client, project_id, project)
+    db_client = request.app.state.db_client
+    existing = await utils.get_project(db_client, project_id)
+    if project.auto_add_shots and not LoaderRegistry.supports_latest_shot(
+        existing.data_loader
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Data loader '{existing.data_loader}' does not support adding new shots automatically.",
+        )
+    if project.signal_names is not None:
+        try:
+            LoaderRegistry.check_signal_names(
+                existing.data_loader, project.signal_names
+            )
+        except ValueError as error:
+            raise HTTPException(422, detail=str(error)) from error
+    await utils.update_project(db_client, project_id, project, existing.data_loader)
 
 
 @router.delete(

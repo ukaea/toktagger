@@ -7,6 +7,7 @@ from toktagger.api.auth.dependencies import get_current_user
 from toktagger.api.core.data_loaders import LoaderRegistry
 from toktagger.api.models import check_models_enabled, models_dependencies_installed
 from toktagger.api.schemas.auth import Operation
+from toktagger.api.schemas.data import SignalNameRules
 from toktagger.api.schemas.models import LoadMethods
 from toktagger.api.schemas.annotators import ANNOTATOR_REGISTRY
 from toktagger.api.schemas.projects import Task
@@ -115,7 +116,7 @@ async def get_signal_name_help(loader: str) -> str | None:
     Unknown loader names return an error.
 
     Use When:
-        - You are adding samples with a data loader and need to know which signal names it expects
+        - You are setting a project's signal names and need to know which signal names its data loader expects
         - You are unsure what values to use for a loader's signal parameters
     Do Not Use When:
         - You need the loader's full parameter schema - use get_data_schema instead
@@ -125,6 +126,84 @@ async def get_signal_name_help(loader: str) -> str | None:
         - "How do I pick signal names for this data loader?"
     """
     return LoaderRegistry.get_signal_name_help(loader)
+
+
+@router.get(
+    "/dataloader/{loader}/signal-names",
+    operation_id="get_signal_name_rules",
+    tags=[Operation.READ],
+)
+async def get_signal_name_rules(loader: str) -> SignalNameRules:
+    """
+    Get the minimum and maximum number of signal names a data loader accepts.
+
+    Parameters
+    ----------
+    loader : str
+        The name of the data loader to get the signal name rules for.
+
+    Returns
+    -------
+    SignalNameRules
+        The minimum and maximum number of signal names. A maximum of None
+        means there is no limit. A maximum of 0 means the loader does not use
+        signal names.
+
+    Notes
+    -----
+    Requires an active authenticated user (browser session or bearer token).
+    Unknown loader names return an error.
+
+    Use When:
+        - You are creating a project and need to know how many signal names its data loader needs
+        - You are changing a project's signal names and need to check the permitted count
+    Do Not Use When:
+        - You need to know which signal names a loader expects - use get_signal_name_help instead
+        - You need the loader's full parameter schema - use get_data_schema instead
+    Example User Requests:
+        - "How many signal names can I give the UDA camera loader?"
+        - "Does the image loader use signal names?"
+    """
+    loader_class = LoaderRegistry.get(loader)
+    return SignalNameRules(
+        min=loader_class.min_signal_names, max=loader_class.max_signal_names
+    )
+
+
+@router.get(
+    "/dataloader/{loader}/latest-shot-support",
+    operation_id="get_latest_shot_support",
+    tags=[Operation.READ],
+)
+async def get_latest_shot_support(loader: str) -> bool:
+    """
+    Get whether a data loader can find new shots, so that a project can add
+    them automatically.
+
+    Parameters
+    ----------
+    loader : str
+        The name of the data loader to check.
+
+    Returns
+    -------
+    bool
+        True if the loader can find the latest shot, else False.
+
+    Notes
+    -----
+    Requires an active authenticated user (browser session or bearer token).
+    Unknown loader names return an error.
+
+    Use When:
+        - You want to set auto_add_shots on a project and must check that its data loader supports it
+    Do Not Use When:
+        - You need the list of available loaders - use get_dataloaders instead
+    Example User Requests:
+        - "Can this project add new shots automatically?"
+        - "Which data loaders support adding new shots automatically?"
+    """
+    return LoaderRegistry.supports_latest_shot(loader)
 
 
 @router.get(
