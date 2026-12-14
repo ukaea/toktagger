@@ -153,7 +153,6 @@ class ManagedCanaille:
         client_secret = secrets.token_urlsafe(32)
         self._cli("install")
         self.create_user(ADMIN_USERNAME, password)
-        # Canaille 0.4.3+ refuses to create a group with no members.
         self._cli(
             "create",
             "group",

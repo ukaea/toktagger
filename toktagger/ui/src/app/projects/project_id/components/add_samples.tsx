@@ -232,12 +232,19 @@ export const AddSamplesEditor = ({
   };
 
   useEffect(() => {
+    // ShotData projects never show the directory fields, so a listing of the server's working directory must not overwrite the range-derived shot IDs.
+    if (!isFileData) return;
+
+    let cancelled = false;
+
     async function fetchFileSamples() {
       let apiUrl = `${BACKEND_API_URL}/paths/files?dir_path=${dirPath}&file_type=${fileType}`;
       if (useDirectories) {
         apiUrl = `${BACKEND_API_URL}/paths/directories?dir_path=${dirPath}&file_type=${fileType}`;
       }
       const response = await apiFetch(apiUrl);
+      // A newer dirPath/fileType change superseded this request; its response is stale and must not clobber the latest state.
+      if (cancelled) return;
 
       if (response.ok) {
         const result = await response.json();
@@ -248,15 +255,33 @@ export const AddSamplesEditor = ({
           ? /^(\d+)$/
           : new RegExp(`(\\d+)\\.${fileType}$`);
         const extractedFileNames = new Map<number, string>();
+        const shotDirGlobs = new Map<number, string>();
         for (const fileName of fileNames) {
-          const match = fileName.split("/").pop()?.match(regex);
+          const parts = fileName.replace(/\\/g, "/").split("/");
+          const match = parts[parts.length - 1].match(regex);
           if (match) {
             extractedFileNames.set(parseInt(match[1], 10), fileName);
+            continue;
+          }
+          // Otherwise a parent directory named <shotId> holds that shot's files, e.g. data/10000/signal.parquet -> data/10000/*.parquet
+          const dirMatch = useDirectories
+            ? null
+            : parts[parts.length - 2]?.match(/^(\d+)$/);
+          if (dirMatch) {
+            shotDirGlobs.set(
+              parseInt(dirMatch[1], 10),
+              `${parts.slice(0, -1).join("/")}/*.${fileType}`,
+            );
+          }
+        }
+        for (const [shotId, glob] of shotDirGlobs) {
+          if (!extractedFileNames.has(shotId)) {
+            extractedFileNames.set(shotId, glob);
           }
         }
 
         setShotFileNames(extractedFileNames);
-        setShotIds([...extractedFileNames.keys()]);
+        setShotIds([...extractedFileNames.keys()].sort((a, b) => a - b));
       } else {
         ToastQueue.negative(`Error fetching files for ${dirPath}.`, {
           timeout: 3000,
@@ -264,7 +289,10 @@ export const AddSamplesEditor = ({
       }
     }
     fetchFileSamples();
-  }, [dirPath, fileType, useDirectories]);
+    return () => {
+      cancelled = true;
+    };
+  }, [dirPath, fileType, useDirectories, isFileData]);
 
   const onFormSubmit = async (close: () => void) => {
     try {
