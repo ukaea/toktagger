@@ -641,6 +641,56 @@ def test_fair_mast_loader_2d_signal(monkeypatch, dims):
 
 
 @pytest.mark.parametrize(
+    "dims", [("time", "dalpha_channel"), ("dalpha_channel", "time")]
+)
+def test_fair_mast_loader_channel_selection(monkeypatch, dims):
+    time = [0.0, 0.1, 0.2]
+    voltage = numpy.array([[10.0, 20.0], [11.0, 21.0], [12.0, 22.0]])
+    stored = voltage if dims[0] == "time" else voltage.T
+    ip = [100.0, 200.0, 300.0]
+    signal = "spectrometer_visible/filter_spectrometer_dalpha_voltage"
+
+    # construct an xarray with multiple channels
+    tree = xarray.DataTree.from_dict(
+        {
+            "spectrometer_visible": xarray.Dataset(
+                {"filter_spectrometer_dalpha_voltage": (dims, stored)},
+                coords={"time": time, "dalpha_channel": [10, 20]},
+            ),
+            "magnetics": xarray.Dataset({"ip": ("time", ip)}, coords={"time": time}),
+        }
+    )
+    monkeypatch.setattr(data_loaders.xr, "open_datatree", lambda *_, **__: tree)
+    data_loaders._get_fair_mast_signals.cache_clear()
+
+    sample = Sample(
+        shot_id=1,
+        data=ShotData(
+            protocol="fair_mast",
+            signal_names=[
+                f"{signal}[0]",
+                f"{signal}[1]",
+                f"{signal}[2]",
+                "magnetics/ip",
+            ],
+        ),
+        _id="test",
+        project_id="test",
+        validated_annotations=False,
+    )
+
+    data = data_loaders.FAIRMASTDataLoader().get_sample(sample, params=DataParams())
+
+    assert isinstance(data, MultiVariateTimeSeriesData)
+    assert data.values == {
+        f"{signal}[0]": TimeSeriesData(time=time, values=[10.0, 11.0, 12.0]),
+        f"{signal}[1]": TimeSeriesData(time=time, values=[20.0, 21.0, 22.0]),
+        f"{signal}[2]": None,
+        "magnetics/ip": TimeSeriesData(time=time, values=ip),
+    }
+
+
+@pytest.mark.parametrize(
     "file_name",
     [
         "multiple_arrs.npz",
