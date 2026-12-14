@@ -12,6 +12,7 @@ from datetime import datetime
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.defuse_files import write_defuse_file
 from tests.end_to_end import form_check
 from tests.end_to_end.conftest import login_as
 from tests.endpoints import (
@@ -42,6 +43,7 @@ def check_base_page(page):
     # Expect all table headings visible
     expect(page.get_by_role("columnheader", name="Shot ID")).to_be_visible()
     expect(page.get_by_role("columnheader", name="Date Created")).to_be_visible()
+    expect(page.get_by_role("columnheader", name="Annotations")).to_be_visible()
 
     # Expect Add and Clear Samples button visible
     expect(page.get_by_role("button", name="Add Samples", exact=True)).to_be_visible()
@@ -276,7 +278,7 @@ def test_samples_sorting(server_setup, page: Page):
     # Create a project
     project_id = create_project("Test Project", "time-series", "uda")
     # And 2 samples
-    create_uda_samples(project_id, shot_ids=[20000])
+    unvalidated_sample_ids = create_uda_samples(project_id, shot_ids=[20000])
     time.sleep(0.1)
 
     sample_ids = create_uda_samples(project_id, shot_ids=[10000])
@@ -286,6 +288,18 @@ def test_samples_sorting(server_setup, page: Page):
         f"http://localhost:8002/projects/{project_id}/samples",
         json=[{"id": sample_ids[0], "updates": {"validated_annotations": True}}],
     )
+    # Give the 20000 sample one annotation, 10000 has none
+    disruption = TimePoint(
+        label="Disruption",
+        created_by=f"annotators::{AnnotatorTypes.PEAK_DETECTION.value}",
+        time=71,
+    )
+    response = session.put(
+        f"http://localhost:8002/projects/{project_id}/samples/{unvalidated_sample_ids[0]}/annotations",
+        json=[disruption.model_dump(mode="json")],
+    )
+    assert response.status_code == 200
+
     # Navigate to page
     page.goto(f"http://localhost:8002/ui/projects/{project_id}")
 
@@ -300,6 +314,9 @@ def test_samples_sorting(server_setup, page: Page):
 
     # Sort by validated annotations - ascending, so should be non validated first
     sort(page, "Validated", "20000", "10000")
+
+    # Sort by annotation count - ascending, so 10000 (no annotations) first
+    sort(page, "Annotations", "10000", "20000")
 
 
 def test_samples_search(server_setup, page: Page):
@@ -612,6 +629,60 @@ def test_create_samples_file_data(server_setup, page: Page, file_type: str):
             for sample in samples
         )
         assert sorted(sample["shot_id"] for sample in samples) == [10000, 10001]
+
+
+def test_create_samples_defuse_data(server_setup, page: Page, tmp_path: pathlib.Path):
+    project_id = create_project("Test Project", "time-series", "defuse")
+    shot_files = {
+        shot_id: write_defuse_file(tmp_path / f"MASTUno{shot_id}.h5")
+        for shot_id in (48264, 48265)
+    }
+    tmp_path.joinpath("MASTUno48266.pydet.log").touch()
+    tmp_path.joinpath("notes.h5.txt").touch()
+
+    page.goto(f"http://localhost:8002/ui/projects/{project_id}")
+    check_base_page(page)
+    page.get_by_role("button", name="Add Samples", exact=True).click()
+
+    modal = page.get_by_role("dialog")
+    expect(modal.get_by_role("heading", name="Add Samples to Project")).to_be_visible()
+    expect(modal.get_by_text("DefuseFileData")).to_be_visible()
+
+    # h5 is the only file type, so the dialog selects it without user input
+    expect(modal.get_by_role("combobox", name="File Type")).to_have_value("H5")
+
+    with page.expect_response(
+        lambda response: (
+            "/paths/files" in response.url and str(tmp_path) in response.url
+        )
+    ):
+        modal.get_by_role("textbox", name="Directory Path").fill(str(tmp_path))
+    expect(
+        modal.get_by_text("Found 2 files with shot IDs: 48264, 48265")
+    ).to_be_visible()
+
+    modal.get_by_role("textbox", name="Signal Names").fill("IPLA, ZMAG_v1")
+    with page.expect_response(
+        lambda response: (
+            response.url.endswith(f"/projects/{project_id}/samples")
+            and response.request.method == "POST"
+        )
+    ):
+        modal.get_by_role("button", name="Add Samples").click()
+
+    expect(page.get_by_role("row").nth(1)).to_contain_text("48264")
+    expect(page.get_by_role("row").nth(2)).to_contain_text("48265")
+
+    response = session.get(f"http://localhost:8002/projects/{project_id}/samples")
+    samples = {sample["shot_id"]: sample["data"] for sample in response.json()}
+    assert sorted(samples) == [48264, 48265]
+    for shot_id, file_path in shot_files.items():
+        assert samples[shot_id] == {
+            "file_name": str(file_path),
+            "type": "h5",
+            "protocol": "file",
+            "signal_names": ["IPLA", "ZMAG_v1"],
+        }
 
 
 @pytest.mark.parametrize("file_type", ["PNG", "JPEG"])

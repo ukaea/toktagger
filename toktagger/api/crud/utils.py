@@ -2,7 +2,7 @@ import time
 from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from bson import ObjectId
 from fastapi import HTTPException
@@ -18,7 +18,7 @@ from toktagger.api.schemas.annotations import (
     AnnotationOutTypes,
 )
 from toktagger.api.schemas.annotators import AnnotatorTypes
-from toktagger.api.schemas.auth import ApiTokenOut
+from toktagger.api.schemas.auth import BearerTokenOut
 from toktagger.api.schemas.models import Model, ModelIn, ModelUpdate
 from toktagger.api.schemas.projects import (
     Project,
@@ -27,7 +27,13 @@ from toktagger.api.schemas.projects import (
     ProjectMemberUpdate,
     ProjectUpdate,
 )
-from toktagger.api.schemas.samples import FileData, Sample, SampleSummary, SampleUpdate
+from toktagger.api.schemas.samples import (
+    FileData,
+    Sample,
+    SampleSummary,
+    SampleUpdate,
+    SampleWithAnnotationCount,
+)
 from toktagger.api.schemas.users import (
     UserBase,
     UserIn,
@@ -78,6 +84,28 @@ async def get_project(db_client: MongoDBClient, project_id: str) -> Project:
     return Project(**projects[0])
 
 
+async def _get_sample_filters(
+    db_client: MongoDBClient,
+    project_id: str,
+    validated: bool | None = None,
+    shot_id: int | None = None,
+) -> dict[str, Any]:
+    project_obj_id = convert_to_objectid(project_id, "projects")
+
+    if not await db_client.get_document_by_id("projects", project_obj_id):
+        raise HTTPException(status_code=404, detail="Project not found with that ID.")
+
+    filters: dict[str, Any] = {"project_id": project_obj_id}
+
+    if validated is not None:
+        filters["validated_annotations"] = validated
+
+    if shot_id:
+        filters["shot_id"] = shot_id
+
+    return filters
+
+
 async def get_samples(
     db_client: MongoDBClient,
     project_id: str,
@@ -89,18 +117,7 @@ async def get_samples(
     count: int | None = None,
 ) -> list[Sample]:
     # Return a list of all samples for this project and info about them
-    project_obj_id = convert_to_objectid(project_id, "projects")
-
-    if not await db_client.get_document_by_id("projects", project_obj_id):
-        raise HTTPException(status_code=404, detail="Project not found with that ID.")
-
-    filters = {"project_id": project_obj_id}
-
-    if validated is not None:
-        filters["validated_annotations"] = validated
-
-    if shot_id:
-        filters["shot_id"] = shot_id
+    filters = await _get_sample_filters(db_client, project_id, validated, shot_id)
 
     samples = await db_client.get_filtered_documents(
         collection="samples",
@@ -113,6 +130,45 @@ async def get_samples(
 
     samples = [TypeAdapter(Sample).validate_python(s) for s in samples]
     return samples
+
+
+async def get_samples_with_annotation_counts(
+    db_client: MongoDBClient,
+    project_id: str,
+    shot_id: int | None = None,
+    sort_by: str = "_id",
+    sort_direction: Literal["ascending", "descending"] = "descending",
+    start: int = 0,
+    count: int | None = None,
+) -> list[SampleWithAnnotationCount]:
+    """Get samples with their annotation counts, sortable by any field incl. the count."""
+    filters = await _get_sample_filters(db_client, project_id, shot_id=shot_id)
+    direction = 1 if sort_direction == "ascending" else -1
+    pipeline: list[dict[str, Any]] = [
+        {"$match": filters},
+        {
+            "$lookup": {
+                "from": "annotations",
+                "localField": "_id",
+                "foreignField": "sample_id",
+                # Only the IDs are joined, so large annotations never enter the sample.
+                "pipeline": [{"$project": {"_id": 1}}],
+                "as": "annotation_ids",
+            }
+        },
+        {"$addFields": {"annotation_count": {"$size": "$annotation_ids"}}},
+        {"$project": {"annotation_ids": 0}},
+        {"$sort": {sort_by: direction, "_id": direction}},
+        {"$skip": start},
+    ]
+    if count:
+        pipeline.append({"$limit": count})
+
+    samples = await db_client.aggregate("samples", pipeline)
+    return [
+        TypeAdapter(SampleWithAnnotationCount).validate_python(sample)
+        for sample in samples
+    ]
 
 
 async def update_sample(
@@ -780,17 +836,24 @@ async def get_all_users(db_client: MongoDBClient) -> list[UserOut]:
     return [UserOut.model_validate(d) for d in docs]
 
 
-async def get_api_tokens(db_client: MongoDBClient, user_id: str) -> list[ApiTokenOut]:
+async def get_bearer_tokens(
+    db_client: MongoDBClient,
+    user_id: str,
+    purpose: Literal["api", "mcp"] | None = None,
+) -> list[BearerTokenOut]:
     await db_client.delete_filtered_documents(
-        "api_tokens", {"expires_at": {"$lt": time.time()}}
+        "bearer_tokens", {"expires_at": {"$lt": time.time()}}
     )
+    filters: dict = {"user_id": convert_to_objectid(user_id, "users")}
+    if purpose is not None:
+        filters["purpose"] = purpose
     docs = await db_client.get_filtered_documents(
-        "api_tokens",
-        {"user_id": convert_to_objectid(user_id, "users")},
+        "bearer_tokens",
+        filters,
         sort_by="created_at",
         sort_direction="descending",
     )
-    return [ApiTokenOut.model_validate({**d, "_id": str(d["_id"])}) for d in docs]
+    return [BearerTokenOut.model_validate({**d, "_id": str(d["_id"])}) for d in docs]
 
 
 async def create_user(db_client: MongoDBClient, user: UserIn) -> str:
