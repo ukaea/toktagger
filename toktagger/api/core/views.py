@@ -27,8 +27,11 @@ class Profile2DView:
     def convert_profile_to_view(
         self, data: Profile2DData | TimeSeriesData
     ) -> Profile2DData:
-        if isinstance(data, TimeSeriesData):
-            dim_1, time, values = compute_stft(data)  # shape (dim_1, time)
+        create_spectrogram = isinstance(data, TimeSeriesData)
+        if create_spectrogram:
+            dim_1, time, values = compute_stft(
+                data, self.params.stft
+            )  # shape (dim_1, time)
         elif isinstance(data, Profile2DData):
             time = np.array(data.time)
             dim_1 = np.array(data.dim_1)
@@ -77,6 +80,7 @@ class Profile2DView:
         ds = ds.clip(values_min, values_max)
 
         return Profile2DData(
+            kind="spectrogram" if create_spectrogram else "profile-2d",
             time=ds.time.values.tolist(),
             dim_1=ds.dim_1.values.tolist(),
             values=ds.values.tolist(),

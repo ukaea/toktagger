@@ -115,6 +115,7 @@ class MultiVariateTimeSeriesData(Data):
 
 
 class Profile2DData(Data):
+    kind: Literal["profile-2d", "spectrogram"] = "profile-2d"
     time: list[float]
     dim_1: list[float]
     values: list[list[float]]

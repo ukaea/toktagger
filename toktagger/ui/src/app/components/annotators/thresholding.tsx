@@ -42,6 +42,7 @@ export default function Profile2DThresholdTool({
   const signalNames = getSignalNames(sample);
   const signalName =
     (viewParams as Profile2DViewParams)?.signal_name || signalNames[0];
+  const stftParams = (viewParams as Profile2DViewParams)?.stft;
 
   const [percentile, setPercentile] = useState(DEFAULT_PERCENTILE);
   const [sigma, setSigma] = useState<number>(DEFAULT_SIGMA);
@@ -131,6 +132,7 @@ export default function Profile2DThresholdTool({
               sigma: isNaN(sigma) ? 0 : sigma,
               min_size: isNaN(minSize) ? 0 : minSize,
               line_filter_width: lineFilterWidth,
+              stft: stftParams,
             },
             data_params: dataParams,
           }),
@@ -170,6 +172,7 @@ export default function Profile2DThresholdTool({
     lineFilterWidth,
     minSize,
     sigma,
+    stftParams,
   ]);
 
   return (

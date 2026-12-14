@@ -55,7 +55,8 @@ async def _get_data(
 
     try:
         data_view = DATA_VIEWS[view.name](view)
-        data = data_view(data)
+        # Views such as the STFT are CPU-heavy, so keep them off the event loop.
+        data = await asyncio.to_thread(data_view, data)
     except Exception as e:
         raise HTTPException(400, str(e)) from e
 

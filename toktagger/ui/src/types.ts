@@ -181,6 +181,7 @@ export type MultiVariateTimeSeriesData = z.infer<
 >;
 
 export const Profile2DDataSchema = z.object({
+  kind: z.enum(["profile-2d", "spectrogram"]).default("profile-2d"),
   time: z.array(z.number()),
   dim_1: z.array(z.number()),
   // Nullable: the API serialises NaN samples in a profile as null.
@@ -386,6 +387,26 @@ export const ViewParamsSchema = z.object({
 });
 export type ViewParams = z.infer<typeof ViewParamsSchema>;
 
+export const STFTWindowSchema = z.enum([
+  "hann",
+  "hamming",
+  "blackman",
+  "boxcar",
+]);
+export type STFTWindow = z.infer<typeof STFTWindowSchema>;
+
+// Mirrors the backend limits that stop huge STFTs from blocking the API.
+export const MAX_STFT_NPERSEG = 16384;
+export const MAX_STFT_NFFT = 65536;
+
+export const STFTParamsSchema = z.object({
+  nperseg: z.number().int().min(2).max(MAX_STFT_NPERSEG).default(256),
+  noverlap: z.number().int().min(0).default(128),
+  window: STFTWindowSchema.default("hann"),
+  nfft: z.number().int().max(MAX_STFT_NFFT).nullable().default(null),
+});
+export type STFTParams = z.infer<typeof STFTParamsSchema>;
+
 export const Profile2DViewParamsSchema = ViewParamsSchema.extend({
   name: z.literal("profile_2d"),
   signal_name: z.string(),
@@ -396,6 +417,7 @@ export const Profile2DViewParamsSchema = ViewParamsSchema.extend({
   dim_1_max: z.number().optional(),
   values_min: z.number().optional(),
   values_max: z.number().optional(),
+  stft: STFTParamsSchema.optional(),
 });
 export type Profile2DViewParams = z.infer<typeof Profile2DViewParamsSchema>;
 
