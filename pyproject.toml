@@ -20,7 +20,7 @@ dependencies = [
   "s3fs",
   "zarr>=3",
   "scipy",
-  "pyarrow<26",
+  "pyarrow<27",
   "pymongo",
   "requests",
   "numpy<3",
